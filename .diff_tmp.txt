@@ -1,0 +1,192 @@
+diff --git a/federated/orchestration/hfl_simulation.py b/federated/orchestration/hfl_simulation.py
+index 7eae104..adde821 100644
+--- a/federated/orchestration/hfl_simulation.py
++++ b/federated/orchestration/hfl_simulation.py
+@@ -442,14 +442,35 @@ def describe_selected_clients(
+     return selected_client_profiles
+ 
+ 
+-def _set_global_seeds(seed: int) -> None:
+-    """Pin every common RNG so HFL runs are bit-reproducible per (seed, config).
++def _deterministic_enabled() -> bool:
++    """Whether to enable cuDNN deterministic mode (default) or favour speed.
++
++    Reproducibility is the project default, but cuDNN-deterministic kills
++    LSTM/GRU throughput on Kaggle GPUs (the cuDNN autotuner can't pick the
++    fastest algorithm and bf16/TF32 fast paths are disabled). Users who
++    care about runtime more than bit-exact reproducibility can set
++    ``FL_DETERMINISTIC=0`` to free cuDNN. The model init is still seeded;
++    only kernel selection / non-deterministic ops are allowed.
++    """
++    import os
++
++    flag = os.environ.get("FL_DETERMINISTIC", "1").strip().lower()
++    return flag not in {"0", "false", "no", "off"}
++
+ 
+-    This covers Python, NumPy and PyTorch (CPU + CUDA), and asks cuDNN to use
+-    deterministic algorithms. With a small tabular MLP the deterministic-mode
+-    cost is negligible. Without this, each run picks a fresh init and small,
+-    overfit-prone non-IID partitions can land in very different local optima
+-    — which was the source of large variance across "identical" runs.
++def _set_global_seeds(seed: int) -> None:
++    """Pin every common RNG so HFL runs are reproducible per (seed, config).
++
++    This covers Python, NumPy and PyTorch (CPU + CUDA). When
++    ``FL_DETERMINISTIC`` is unset (default), cuDNN is also pinned to its
++    deterministic codepath so two re-runs with the same seed produce the
++    same weights bit-for-bit. With a small tabular MLP the deterministic-mode
++    cost is negligible, but for LSTM/GRU on a GPU it is **significant**
++    (the cuDNN autotuner is disabled and TF32 fast paths are off). Export
++    ``FL_DETERMINISTIC=0`` before launching to keep the run only
++    seed-reproducible (init + data order) and let cuDNN pick the fastest
++    algorithm at run time — this is the right setting for Kaggle GPU
++    notebooks where wall-clock is the binding constraint.
+     """
+     import os
+     import random
+@@ -463,17 +484,35 @@ def _set_global_seeds(seed: int) -> None:
+         torch.manual_seed(seed)
+         if torch.cuda.is_available():
+             torch.cuda.manual_seed_all(seed)
+-        try:
+-            torch.backends.cudnn.deterministic = True
+-            torch.backends.cudnn.benchmark = False
+-        except Exception:
+-            pass
+-        # Required by torch.use_deterministic_algorithms when CUDA is in use.
+-        os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+-        try:
+-            torch.use_deterministic_algorithms(True, warn_only=True)
+-        except Exception:
+-            pass
++
++        if _deterministic_enabled():
++            try:
++                torch.backends.cudnn.deterministic = True
++                torch.backends.cudnn.benchmark = False
++            except Exception:
++                pass
++            # Required by torch.use_deterministic_algorithms when CUDA is in use.
++            os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
++            try:
++                torch.use_deterministic_algorithms(True, warn_only=True)
++            except Exception:
++                pass
++        else:
++            # Fast path: let cuDNN autotune and use non-deterministic kernels.
++            try:
++                torch.backends.cudnn.deterministic = False
++                torch.backends.cudnn.benchmark = True
++            except Exception:
++                pass
++            try:
++                torch.use_deterministic_algorithms(False)
++            except Exception:
++                pass
++            print(
++                "[hfl] FL_DETERMINISTIC=0: cuDNN autotune ON, "
++                "benchmark=True (faster on GPU, run is only seed-reproducible).",
++                flush=True,
++            )
+     except Exception:
+         # Torch optional: numpy / random already seeded above.
+         pass
+@@ -980,6 +1019,38 @@ def run_training_loop(
+             global_state_dict,
+         )
+ 
++        # Echo each round's headline numbers to stdout immediately. This is
++        # the survival path for Kaggle / Colab runs whose kernel can die
++        # before the final ``json.dump`` writes the report file — anything
++        # printed here stays in the notebook log even if the working dir is
++        # lost. ``flush=True`` matters because Kaggle buffers stdout.
++        try:
++            _round_msg = (
++                f"[hfl] r{round_idx}/{rounds} "
++                f"mode={mode} model={local_model_kind} "
++                f"active={len(active_client_ids)}/{len(selected_client_ids)} "
++                f"trained={len(client_results)}"
++            )
++            if client_results and local_model_kind in FED_SUPERVISED_LOCAL_MODELS:
++                vf = [
++                    float(r.val_f1)
++                    for r in client_results
++                    if r.val_f1 is not None and np.isfinite(float(r.val_f1))
++                ]
++                tl = [
++                    float(r.train_loss_last_epoch)
++                    for r in client_results
++                    if r.train_loss_last_epoch is not None
++                    and np.isfinite(float(r.train_loss_last_epoch))
++                ]
++                if vf:
++                    _round_msg += f" mean_val_f1={float(np.mean(vf)):.4f}"
++                if tl:
++                    _round_msg += f" mean_train_loss={float(np.mean(tl)):.4f}"
++            print(_round_msg, flush=True)
++        except Exception:
++            pass
++
+         round_logs.append(
+             {
+                 "round_idx": round_idx,
+@@ -1307,6 +1378,58 @@ def run_training_loop(
+         f"{_hfl_report_basename(mode, aggregator, prox_mu, availability_profile, seed, rounds, eff_min_active, local_model_kind, extra_tag)}.json"
+     )
+     out_path = REPORTS_FL / report_filename
++
++    # Echo the final test summary to stdout BEFORE writing the JSON. If the
++    # Kaggle kernel dies between this point and the json.dump (or the working
++    # dir is wiped before download), the user still has the macro/weighted F1
++    # values, plus the confusion totals, in the notebook log.
++    try:
++        ts = final_test_summary or {}
++        _final_msg_lines = [
++            "",
++            "=" * 72,
++            f"[hfl] FINAL test summary  mode={mode}  model={local_model_kind}  "
++            f"agg={aggregator}{f' mu={prox_mu:g}' if aggregator == 'fedprox' else ''}  "
++            f"seed={seed}  rounds={rounds}",
++            "=" * 72,
++        ]
++
++        def _fmt(k: str) -> str:
++            v = ts.get(k)
++            try:
++                return f"{float(v):.4f}" if v is not None else "—"
++            except Exception:
++                return str(v)
++
++        _final_msg_lines.append(
++            f"  macro    acc={_fmt('macro_test_accuracy')}  "
++            f"prec={_fmt('macro_test_precision')}  rec={_fmt('macro_test_recall')}  "
++            f"f1={_fmt('macro_test_f1')}  mcc={_fmt('macro_test_mcc')}"
++        )
++        _final_msg_lines.append(
++            f"  weighted acc={_fmt('weighted_test_accuracy')}  "
++            f"prec={_fmt('weighted_test_precision')}  rec={_fmt('weighted_test_recall')}  "
++            f"f1={_fmt('weighted_test_f1')}"
++        )
++        if any(k in ts for k in ("micro_test_f1", "micro_test_accuracy")):
++            _final_msg_lines.append(
++                f"  micro    acc={_fmt('micro_test_accuracy')}  "
++                f"prec={_fmt('micro_test_precision')}  rec={_fmt('micro_test_recall')}  "
++                f"f1={_fmt('micro_test_f1')}"
++            )
++        if any(k in ts for k in ("total_tp", "total_tn", "total_fp", "total_fn")):
++            _final_msg_lines.append(
++                f"  conf     tp={int(ts.get('total_tp', 0))}  "
++                f"tn={int(ts.get('total_tn', 0))}  "
++                f"fp={int(ts.get('total_fp', 0))}  "
++                f"fn={int(ts.get('total_fn', 0))}"
++            )
++        _final_msg_lines.append(f"  -> writing report: {out_path}")
++        _final_msg_lines.append("=" * 72)
++        print("\n".join(_final_msg_lines), flush=True)
++    except Exception:
++        pass
++
+     with open(out_path, "w", encoding="utf-8") as f:
+         json.dump(summary, f, indent=2)
+ 

@@ -1,0 +1,214 @@
+================================================================================
+  SEC_DT_MALWARE_DETECTION — WORKFLOW, CHANGE SUMMARY & HOW TO CONTINUE
+
+================================================================================
+
+--------------------------------------------------------------------------------
+§1  RESUME OF MAIN CHANGES (what was fixed / added)
+--------------------------------------------------------------------------------
+• Single canonical dataset path:  pfe-dataset-main/iot_dataset_clean.csv
+  (root src/config.py, pfe-baseline-2-main/src/config.py, logs/*, notebook)
+
+
+• test_rl_env.ipynb — outputs stripped; DATA_PATH = pfe-dataset-main/...
+  (run Jupyter with cwd = repo root)
+
+• federated/ package (HFL scaffold):
+  - paths.py          → REPO_ROOT, CLEAN_CSV
+  - aggregation/fedavg.py
+  - client/partition.py
+  - monitoring/costs.py → CostTracker (timings, pickle payload bytes, optional RSS)
+  - orchestration/hfl_simulation.py → run_smoke_test(), run_training_loop() TODO
+  - protocol/messages.py → ClientUpdate, FogUpdate, GlobalBroadcast
+  - __main__.py       → python -m federated
+
+• Default HFL topology: n_fogs=1 (one fog → cloud is valid and simplest)
+
+• scripts/run_hfl_smoke.py — CLI: --n-fogs, --min-flows, --seed
+
+• experiments/template.yaml — copy for future full FL runs
+
+• reports/federated/smoke_test.json — written by smoke test (includes costs block)
+
+• baselines/README.md — points to src/ and pfe-baseline-2-main/ (no duplicate data)
+
+
+--------------------------------------------------------------------------------
+§2  END-TO-END DATA FLOW (where everything lives)
+--------------------------------------------------------------------------------
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│  DATA (source of truth)                                                     │
+│  pfe-dataset-main/iot_dataset_clean.csv   (+ iot_dataset_raw.csv, preprocess)│
+└───────────────────────────────┬────────────────────────────────────────────┘
+                                ↓
+        ┌───────────────────────┼───────────────────────┐
+        ↓                       ↓                       ↓
+┌───────────────┐     ┌─────────────────┐     ┌─────────────────────────────┐
+│ TABULAR ML    │     │ LSTM BASELINE   │     │ DRL (notebook + future drl/) │
+│ src/          │     │ pfe-baseline-2- │     │ test_rl_env.ipynb            │
+│ main.py       │     │ main/src/       │     │ SB3: DQN, PPO, A2C           │
+│ RF + reports/ │     │ sequences +     │     │ Gymnasium IoTEnv             │
+└───────────────┘     │ reports/        │     └─────────────────────────────┘
+                      └─────────────────┘
+                                ↓
+┌────────────────────────────────────────────────────────────────────────────┐
+│  HFL (federated/) — smoke test today; full training = TODO                  │
+│                                                                             │
+│  Clients (partition by src_ip) → Fog(s) [default: 1 fog] → Cloud           │
+│  FedAvg at fog + FedAvg at cloud  |  CostTracker → reports/federated/*.json │
+└────────────────────────────────────────────────────────────────────────────┘
+
+
+--------------------------------------------------------------------------------
+§3  DRL TRACK (same as before — notebook / future drl/ package)
+--------------------------------------------------------------------------------
+
+┌──────────────────────────────┐
+│        DATASET LOAD          │
+│ pfe-dataset-main/            │
+│ iot_dataset_clean.csv        │
+└──────────────┬───────────────┘
+               ↓
+┌──────────────────────────────┐
+│        DATA INSPECTION       │
+│ - Shape, columns             │
+│ - Label distribution         │
+│ - Malicious ratio            │
+└──────────────┬───────────────┘
+               ↓
+┌──────────────────────────────┐
+│     FEATURE ENGINEERING      │
+│ - Drop leakage columns       │
+│ - Encode categorical         │
+│ - Fill NaN (→ 0)             │
+│ - StandardScaler             │
+└──────────────┬───────────────┘
+               ↓
+┌──────────────────────────────┐
+│       DEVICE SELECTION       │
+│ Group by src_ip              │
+│ - Filter ≥ 300 flows         │
+│ - Compute mal_ratio          │
+│ - Categorize:                │
+│   • benign / mixed / attacker│
+│ - Select top devices         │
+└──────────────┬───────────────┘
+               ↓
+┌──────────────────────────────┐
+│  TEMPORAL SPLIT (per device) │
+│ - Train: 70%                 │
+│ - Val: 15%                   │
+│ - Test: 15%                  │
+└──────────────┬───────────────┘
+               ↓
+┌──────────────────────────────┐
+│      DEVICE SIMULATION       │
+│ IoTDevice + Gateway          │
+└──────────────┬───────────────┘
+               ↓
+┌──────────────────────────────┐
+│   RL ENVIRONMENT (IoTEnv)    │
+│ Obs: sliding window (W×feat) │
+│ Actions: 0 benign, 1 mal,    │
+│          2 = continue        │
+│ Rewards: TP/TN/FP/FN, cont.  │
+│ Episode ends: max_steps      │
+└──────────────┬───────────────┘
+               ↓
+┌──────────────────────────────┐
+│       ENV VALIDATION         │
+│ check_env()                  │
+└──────────────┬───────────────┘
+               ↓
+┌─────────────────────────────────────────────┐
+│      TRAINING (Stable-Baselines3)           │
+│  DQN  |  PPO  |  A2C                        │
+│  MLP (256,256), gamma=0.99, 500k steps      │
+└──────────────┬──────────────────────────────┘
+               ↓
+┌──────────────────────────────┐
+│          EVALUATION          │
+│ Test gateway, metrics,       │
+│ confusion matrix, #continues │
+└──────────────────────────────┘
+
+
+--------------------------------------------------------------------------------
+§4  HFL TRACK (federated learning — default one fog)
+--------------------------------------------------------------------------------
+
+┌──────────────────────────────┐
+│  load_clean_csv              │
+│  partition_by_src_ip         │
+│  assign_clients_to_fogs      │
+│  (n_fogs=1 → all under fog 0)│
+└──────────────┬───────────────┘
+               ↓
+┌──────────────────────────────┐
+│  LOCAL TRAIN (TODO)          │
+│  per client: model update    │
+└──────────────┬───────────────┘
+               ↓
+┌──────────────────────────────┐
+│  FOG FedAvg                  │
+│  aggregate client updates    │
+└──────────────┬───────────────┘
+               ↓
+┌──────────────────────────────┐
+│  CLOUD FedAvg                │
+│  aggregate fog models        │
+│  (trivial if single fog)     │
+└──────────────┬───────────────┘
+               ↓
+┌──────────────────────────────┐
+│  COSTS (CostTracker)         │
+│  wall_time per phase         │
+│  pickle bytes (comm proxy)   │
+│  optional RSS (psutil)       │
+│  → reports/federated/*.json  │
+└──────────────────────────────┘
+
+
+--------------------------------------------------------------------------------
+§5  COMMANDS (quick reference)
+--------------------------------------------------------------------------------
+  pip install -r requirements.txt
+  cd src && python main.py                    # tabular baseline
+  cd pfe-baseline-2-main\src && python main.py # LSTM
+  python -m federated                         # HFL smoke + costs
+  python scripts/run_hfl_smoke.py --n-fogs 1  # same (explicit)
+
+
+--------------------------------------------------------------------------------
+§6  HOW TO CONTINUE 
+--------------------------------------------------------------------------------
+1. Read docs/STUDENTS.md and federated/README.md
+
+2. HFL: implement a small trainable model (e.g. MLP) in federated/models/ (create)
+   Wire federated/client/local_trainer.py → local weights per client per round
+
+3. HFL: fill run_training_loop() in federated/orchestration/hfl_simulation.py
+   — reuse CostTracker each round; log to reports/federated/
+   — optional: load hyperparams from experiments/*.yaml
+
+4. HFL: keep n_fogs=1 for now; 
+
+5. DRL: refactor test_rl_env.ipynb into drl/env/ + drl/training/ (see drl/README.md)
+   — fix scaler fit on train-only 
+
+6. Security: when ready, wrap protocol payloads (federated/protocol/messages.py)
+   with security/transport.py;
+
+7. we compare protocols - centralized RF/LSTM vs HFL vs DRL on same metrics;
+   use costs.* to discuss overhead / bandwidth / latency limitations
+
+
+--------------------------------------------------------------------------------
+§7  KEY FILES REFERENCE
+--------------------------------------------------------------------------------
+  contracts/dataset_schema.md     column / evaluation contracts
+  docs/ARCHITECTURE.md              client–fog–cloud vision
+  federated/monitoring/README.md  how to read cost logs
+  experiments/template.yaml         future FL run template
+

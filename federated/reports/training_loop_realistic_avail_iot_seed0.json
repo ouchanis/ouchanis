@@ -1,0 +1,634 @@
+{
+  "n_rows_dataset": 95864,
+  "n_selected_clients": 8,
+  "selected_client_ids": [
+    "192.168.1.193",
+    "192.168.1.30",
+    "192.168.1.31",
+    "192.168.1.32",
+    "192.168.1.39",
+    "192.168.1.36",
+    "192.168.1.34",
+    "192.168.1.180"
+  ],
+  "selected_client_profiles": {
+    "192.168.1.193": {
+      "total": 3926,
+      "pos_count": 2011,
+      "neg_count": 1915,
+      "profile": "mixed"
+    },
+    "192.168.1.30": {
+      "total": 32931,
+      "pos_count": 32886,
+      "neg_count": 45,
+      "profile": "mixed"
+    },
+    "192.168.1.31": {
+      "total": 24363,
+      "pos_count": 24363,
+      "neg_count": 0,
+      "profile": "malicious_only"
+    },
+    "192.168.1.32": {
+      "total": 9986,
+      "pos_count": 9986,
+      "neg_count": 0,
+      "profile": "malicious_only"
+    },
+    "192.168.1.39": {
+      "total": 692,
+      "pos_count": 692,
+      "neg_count": 0,
+      "profile": "malicious_only"
+    },
+    "192.168.1.36": {
+      "total": 537,
+      "pos_count": 537,
+      "neg_count": 0,
+      "profile": "malicious_only"
+    },
+    "192.168.1.34": {
+      "total": 524,
+      "pos_count": 524,
+      "neg_count": 0,
+      "profile": "malicious_only"
+    },
+    "192.168.1.180": {
+      "total": 2460,
+      "pos_count": 0,
+      "neg_count": 2460,
+      "profile": "benign_only"
+    }
+  },
+  "n_fogs": 1,
+  "fog_assignment": {
+    "0": [
+      "192.168.1.180",
+      "192.168.1.193",
+      "192.168.1.30",
+      "192.168.1.31",
+      "192.168.1.32",
+      "192.168.1.34",
+      "192.168.1.36",
+      "192.168.1.39"
+    ]
+  },
+  "rounds": 5,
+  "global_feature_dim": 14,
+  "round_logs": [
+    {
+      "round_idx": 1,
+      "n_clients": 8,
+      "n_active_clients": 6,
+      "active_client_ids": [
+        "192.168.1.193",
+        "192.168.1.30",
+        "192.168.1.31",
+        "192.168.1.32",
+        "192.168.1.34",
+        "192.168.1.180"
+      ],
+      "inactive_client_ids": [
+        "192.168.1.39",
+        "192.168.1.36"
+      ],
+      "n_clients_trained": 6,
+      "client_metrics": [
+        {
+          "client_id": "192.168.1.193",
+          "n_train_samples": 2748,
+          "n_val_samples": 589,
+          "train_loss_last_epoch": 0.47104820202697406,
+          "val_loss": 0.7755731344223022,
+          "val_accuracy": 0.0,
+          "val_f1": 0.0
+        },
+        {
+          "client_id": "192.168.1.30",
+          "n_train_samples": 23051,
+          "n_val_samples": 4940,
+          "train_loss_last_epoch": 0.002635761742346318,
+          "val_loss": 0.0012200716047141796,
+          "val_accuracy": 1.0,
+          "val_f1": 1.0
+        },
+        {
+          "client_id": "192.168.1.31",
+          "n_train_samples": 17054,
+          "n_val_samples": 3654,
+          "train_loss_last_epoch": 0.0,
+          "val_loss": 0.0,
+          "val_accuracy": 1.0,
+          "val_f1": 1.0
+        },
+        {
+          "client_id": "192.168.1.32",
+          "n_train_samples": 6990,
+          "n_val_samples": 1498,
+          "train_loss_last_epoch": 0.0,
+          "val_loss": 0.0,
+          "val_accuracy": 0.6101468624833111,
+          "val_f1": 0.75787728026534
+        },
+        {
+          "client_id": "192.168.1.34",
+          "n_train_samples": 366,
+          "n_val_samples": 79,
+          "train_loss_last_epoch": 0.0,
+          "val_loss": 0.0,
+          "val_accuracy": 0.16455696202531644,
+          "val_f1": 0.2826086956521739
+        },
+        {
+          "client_id": "192.168.1.180",
+          "n_train_samples": 1722,
+          "n_val_samples": 369,
+          "train_loss_last_epoch": 0.7584076396056584,
+          "val_loss": 0.7543707887331644,
+          "val_accuracy": 0.037940379403794036,
+          "val_f1": 0.0
+        }
+      ],
+      "fog_logs": [
+        {
+          "fog_id": 0,
+          "client_ids": [
+            "192.168.1.180",
+            "192.168.1.193",
+            "192.168.1.30",
+            "192.168.1.31",
+            "192.168.1.32",
+            "192.168.1.34",
+            "192.168.1.36",
+            "192.168.1.39"
+          ],
+          "n_train_samples": 479
+        }
+      ]
+    },
+    {
+      "round_idx": 2,
+      "n_clients": 8,
+      "n_active_clients": 3,
+      "active_client_ids": [
+        "192.168.1.39",
+        "192.168.1.34",
+        "192.168.1.180"
+      ],
+      "inactive_client_ids": [
+        "192.168.1.193",
+        "192.168.1.30",
+        "192.168.1.31",
+        "192.168.1.32",
+        "192.168.1.36"
+      ],
+      "n_clients_trained": 3,
+      "client_metrics": [
+        {
+          "client_id": "192.168.1.39",
+          "n_train_samples": 484,
+          "n_val_samples": 104,
+          "train_loss_last_epoch": 0.0,
+          "val_loss": 0.0,
+          "val_accuracy": 1.0,
+          "val_f1": 1.0
+        },
+        {
+          "client_id": "192.168.1.34",
+          "n_train_samples": 366,
+          "n_val_samples": 79,
+          "train_loss_last_epoch": 0.0,
+          "val_loss": 0.0,
+          "val_accuracy": 1.0,
+          "val_f1": 1.0
+        },
+        {
+          "client_id": "192.168.1.180",
+          "n_train_samples": 1722,
+          "n_val_samples": 369,
+          "train_loss_last_epoch": 0.7444352465016502,
+          "val_loss": 0.7429173986117045,
+          "val_accuracy": 0.0,
+          "val_f1": 0.0
+        }
+      ],
+      "fog_logs": [
+        {
+          "fog_id": 0,
+          "client_ids": [
+            "192.168.1.180",
+            "192.168.1.193",
+            "192.168.1.30",
+            "192.168.1.31",
+            "192.168.1.32",
+            "192.168.1.34",
+            "192.168.1.36",
+            "192.168.1.39"
+          ],
+          "n_train_samples": 82
+        }
+      ]
+    },
+    {
+      "round_idx": 3,
+      "n_clients": 8,
+      "n_active_clients": 3,
+      "active_client_ids": [
+        "192.168.1.32",
+        "192.168.1.34",
+        "192.168.1.180"
+      ],
+      "inactive_client_ids": [
+        "192.168.1.193",
+        "192.168.1.30",
+        "192.168.1.31",
+        "192.168.1.39",
+        "192.168.1.36"
+      ],
+      "n_clients_trained": 3,
+      "client_metrics": [
+        {
+          "client_id": "192.168.1.32",
+          "n_train_samples": 6990,
+          "n_val_samples": 1498,
+          "train_loss_last_epoch": 0.0,
+          "val_loss": 0.0,
+          "val_accuracy": 1.0,
+          "val_f1": 1.0
+        },
+        {
+          "client_id": "192.168.1.34",
+          "n_train_samples": 366,
+          "n_val_samples": 79,
+          "train_loss_last_epoch": 0.0,
+          "val_loss": 0.0,
+          "val_accuracy": 1.0,
+          "val_f1": 1.0
+        },
+        {
+          "client_id": "192.168.1.180",
+          "n_train_samples": 1722,
+          "n_val_samples": 369,
+          "train_loss_last_epoch": 0.7414871241365161,
+          "val_loss": 0.740034838517507,
+          "val_accuracy": 0.0,
+          "val_f1": 0.0
+        }
+      ],
+      "fog_logs": [
+        {
+          "fog_id": 0,
+          "client_ids": [
+            "192.168.1.180",
+            "192.168.1.193",
+            "192.168.1.30",
+            "192.168.1.31",
+            "192.168.1.32",
+            "192.168.1.34",
+            "192.168.1.36",
+            "192.168.1.39"
+          ],
+          "n_train_samples": 144
+        }
+      ]
+    },
+    {
+      "round_idx": 4,
+      "n_clients": 8,
+      "n_active_clients": 4,
+      "active_client_ids": [
+        "192.168.1.31",
+        "192.168.1.32",
+        "192.168.1.34",
+        "192.168.1.180"
+      ],
+      "inactive_client_ids": [
+        "192.168.1.193",
+        "192.168.1.30",
+        "192.168.1.39",
+        "192.168.1.36"
+      ],
+      "n_clients_trained": 4,
+      "client_metrics": [
+        {
+          "client_id": "192.168.1.31",
+          "n_train_samples": 17054,
+          "n_val_samples": 3654,
+          "train_loss_last_epoch": 0.0,
+          "val_loss": 0.0,
+          "val_accuracy": 1.0,
+          "val_f1": 1.0
+        },
+        {
+          "client_id": "192.168.1.32",
+          "n_train_samples": 6990,
+          "n_val_samples": 1498,
+          "train_loss_last_epoch": 0.0,
+          "val_loss": 0.0,
+          "val_accuracy": 1.0,
+          "val_f1": 1.0
+        },
+        {
+          "client_id": "192.168.1.34",
+          "n_train_samples": 366,
+          "n_val_samples": 79,
+          "train_loss_last_epoch": 0.0,
+          "val_loss": 0.0,
+          "val_accuracy": 1.0,
+          "val_f1": 1.0
+        },
+        {
+          "client_id": "192.168.1.180",
+          "n_train_samples": 1722,
+          "n_val_samples": 369,
+          "train_loss_last_epoch": 0.7399304509162903,
+          "val_loss": 0.7384506464004517,
+          "val_accuracy": 0.0,
+          "val_f1": 0.0
+        }
+      ],
+      "fog_logs": [
+        {
+          "fog_id": 0,
+          "client_ids": [
+            "192.168.1.180",
+            "192.168.1.193",
+            "192.168.1.30",
+            "192.168.1.31",
+            "192.168.1.32",
+            "192.168.1.34",
+            "192.168.1.36",
+            "192.168.1.39"
+          ],
+          "n_train_samples": 274
+        }
+      ]
+    },
+    {
+      "round_idx": 5,
+      "n_clients": 8,
+      "n_active_clients": 3,
+      "active_client_ids": [
+        "192.168.1.32",
+        "192.168.1.34",
+        "192.168.1.180"
+      ],
+      "inactive_client_ids": [
+        "192.168.1.193",
+        "192.168.1.30",
+        "192.168.1.31",
+        "192.168.1.39",
+        "192.168.1.36"
+      ],
+      "n_clients_trained": 3,
+      "client_metrics": [
+        {
+          "client_id": "192.168.1.32",
+          "n_train_samples": 6990,
+          "n_val_samples": 1498,
+          "train_loss_last_epoch": 0.0,
+          "val_loss": 0.0,
+          "val_accuracy": 1.0,
+          "val_f1": 1.0
+        },
+        {
+          "client_id": "192.168.1.34",
+          "n_train_samples": 366,
+          "n_val_samples": 79,
+          "train_loss_last_epoch": 0.0,
+          "val_loss": 0.0,
+          "val_accuracy": 1.0,
+          "val_f1": 1.0
+        },
+        {
+          "client_id": "192.168.1.180",
+          "n_train_samples": 1722,
+          "n_val_samples": 369,
+          "train_loss_last_epoch": 0.7390117262090955,
+          "val_loss": 0.737596313158671,
+          "val_accuracy": 0.0,
+          "val_f1": 0.0
+        }
+      ],
+      "fog_logs": [
+        {
+          "fog_id": 0,
+          "client_ids": [
+            "192.168.1.180",
+            "192.168.1.193",
+            "192.168.1.30",
+            "192.168.1.31",
+            "192.168.1.32",
+            "192.168.1.34",
+            "192.168.1.36",
+            "192.168.1.39"
+          ],
+          "n_train_samples": 144
+        }
+      ]
+    }
+  ],
+  "final_global_test_metrics": [
+    {
+      "client_id": "192.168.1.193",
+      "n_test_samples": 589,
+      "test_accuracy": 0.3174872665534805,
+      "test_precision": 0.3174872665534805,
+      "test_recall": 1.0,
+      "test_f1": 0.48195876288659795,
+      "test_pos_count": 187,
+      "pred_pos_count": 589
+    },
+    {
+      "client_id": "192.168.1.30",
+      "n_test_samples": 4940,
+      "test_accuracy": 1.0,
+      "test_precision": 1.0,
+      "test_recall": 1.0,
+      "test_f1": 1.0,
+      "test_pos_count": 4940,
+      "pred_pos_count": 4940
+    },
+    {
+      "client_id": "192.168.1.31",
+      "n_test_samples": 3655,
+      "test_accuracy": 1.0,
+      "test_precision": 1.0,
+      "test_recall": 1.0,
+      "test_f1": 1.0,
+      "test_pos_count": 3655,
+      "pred_pos_count": 3655
+    },
+    {
+      "client_id": "192.168.1.32",
+      "n_test_samples": 1498,
+      "test_accuracy": 0.9993324432576769,
+      "test_precision": 1.0,
+      "test_recall": 0.9993324432576769,
+      "test_f1": 0.9996661101836394,
+      "test_pos_count": 1498,
+      "pred_pos_count": 1497
+    },
+    {
+      "client_id": "192.168.1.39",
+      "n_test_samples": 104,
+      "test_accuracy": 1.0,
+      "test_precision": 1.0,
+      "test_recall": 1.0,
+      "test_f1": 1.0,
+      "test_pos_count": 104,
+      "pred_pos_count": 104
+    },
+    {
+      "client_id": "192.168.1.36",
+      "n_test_samples": 81,
+      "test_accuracy": 1.0,
+      "test_precision": 1.0,
+      "test_recall": 1.0,
+      "test_f1": 1.0,
+      "test_pos_count": 81,
+      "pred_pos_count": 81
+    },
+    {
+      "client_id": "192.168.1.34",
+      "n_test_samples": 79,
+      "test_accuracy": 0.9746835443037974,
+      "test_precision": 1.0,
+      "test_recall": 0.9746835443037974,
+      "test_f1": 0.9871794871794872,
+      "test_pos_count": 79,
+      "pred_pos_count": 77
+    },
+    {
+      "client_id": "192.168.1.180",
+      "n_test_samples": 369,
+      "test_accuracy": 0.0,
+      "test_precision": 0.0,
+      "test_recall": 0.0,
+      "test_f1": 0.0,
+      "test_pos_count": 0,
+      "pred_pos_count": 369
+    }
+  ],
+  "final_global_test_summary": {
+    "macro_test_accuracy": 0.7864379067643693,
+    "macro_test_f1": 0.8086005450312156,
+    "weighted_test_accuracy": 0.9315952275740168,
+    "weighted_test_f1": 0.9402881770996444
+  },
+  "experiment_mode": "realistic",
+  "aggregator": "fedavg",
+  "prox_mu": 0.0,
+  "seed": 0,
+  "min_pos_threshold": 50,
+  "min_neg_threshold": 50,
+  "semi_min_pos_threshold": 10,
+  "semi_min_neg_threshold": 10,
+  "availability_profile": "iot_realistic",
+  "iot_client_metadata": {
+    "192.168.1.180": {
+      "profile": "always_on",
+      "p_participate": 0.95
+    },
+    "192.168.1.193": {
+      "profile": "battery_periodic",
+      "p_participate": 0.54248
+    },
+    "192.168.1.30": {
+      "profile": "sleep_cycled_lpwan",
+      "p_participate": 0.271
+    },
+    "192.168.1.31": {
+      "profile": "mobile_intermittent",
+      "p_participate": 0.1506
+    },
+    "192.168.1.32": {
+      "profile": "always_on",
+      "p_participate": 0.95
+    },
+    "192.168.1.34": {
+      "profile": "battery_periodic",
+      "p_participate": 0.6735800000000001
+    },
+    "192.168.1.36": {
+      "profile": "sleep_cycled_lpwan",
+      "p_participate": 0.27002000000000004
+    },
+    "192.168.1.39": {
+      "profile": "mobile_intermittent",
+      "p_participate": 0.11135
+    }
+  },
+  "mean_expected_participation_rate": 0.48987875000000003,
+  "mean_observed_participation_rate": 0.475,
+  "costs": {
+    "wall_time_seconds": {
+      "load_clean_csv": 0.16723170000477694,
+      "partition_by_src_ip": 0.018553800000518095,
+      "assign_clients_to_fogs": 3.929999365936965e-05,
+      "round_1_client_training": 1.5576426000043284,
+      "round_1_fog_aggregation": 0.0004386000000522472,
+      "round_1_cloud_aggregation": 9.519999730400741e-05,
+      "round_2_client_training": 0.09819620000052964,
+      "round_2_fog_aggregation": 0.00026929999876301736,
+      "round_2_cloud_aggregation": 9.959999442799017e-05,
+      "round_3_client_training": 0.2992941000047722,
+      "round_3_fog_aggregation": 0.00032530000316910446,
+      "round_3_cloud_aggregation": 0.00011690000246744603,
+      "round_4_client_training": 0.79508380000334,
+      "round_4_fog_aggregation": 0.0004054000019095838,
+      "round_4_cloud_aggregation": 0.00011789999553002417,
+      "round_5_client_training": 0.30278460000408813,
+      "round_5_fog_aggregation": 0.0003245999978389591,
+      "round_5_cloud_aggregation": 0.00012900000001536682,
+      "final_global_test_evaluation": 0.0476254000022891
+    },
+    "payload_bytes_pickle_estimate": {
+      "round_1_all_client_state_dicts": 84694,
+      "round_1_fog_updates_to_cloud": 14209,
+      "round_1_global_broadcast": 14206,
+      "round_2_all_client_state_dicts": 42400,
+      "round_2_fog_updates_to_cloud": 14209,
+      "round_2_global_broadcast": 14206,
+      "round_3_all_client_state_dicts": 42400,
+      "round_3_fog_updates_to_cloud": 14209,
+      "round_3_global_broadcast": 14206,
+      "round_4_all_client_state_dicts": 56495,
+      "round_4_fog_updates_to_cloud": 14209,
+      "round_4_global_broadcast": 14206,
+      "round_5_all_client_state_dicts": 42400,
+      "round_5_fog_updates_to_cloud": 14209,
+      "round_5_global_broadcast": 14206
+    },
+    "process_rss_mb_end": 416.73,
+    "extras": {
+      "load_clean_csv_rss_delta_mb": 19.9727,
+      "partition_by_src_ip_rss_delta_mb": 17.3516,
+      "assign_clients_to_fogs_rss_delta_mb": 0.0,
+      "round_1_client_training_rss_delta_mb": 8.8789,
+      "round_1_fog_aggregation_rss_delta_mb": 0.0117,
+      "round_1_cloud_aggregation_rss_delta_mb": 0.0,
+      "round_2_client_training_rss_delta_mb": -0.3398,
+      "round_2_fog_aggregation_rss_delta_mb": 0.0039,
+      "round_2_cloud_aggregation_rss_delta_mb": 0.0,
+      "round_3_client_training_rss_delta_mb": 0.1484,
+      "round_3_fog_aggregation_rss_delta_mb": 0.0,
+      "round_3_cloud_aggregation_rss_delta_mb": 0.0,
+      "round_4_client_training_rss_delta_mb": 0.8945,
+      "round_4_fog_aggregation_rss_delta_mb": 0.0,
+      "round_4_cloud_aggregation_rss_delta_mb": 0.0,
+      "round_5_client_training_rss_delta_mb": 0.5156,
+      "round_5_fog_aggregation_rss_delta_mb": 0.0,
+      "round_5_cloud_aggregation_rss_delta_mb": 0.0,
+      "final_global_test_evaluation_rss_delta_mb": 3.1367,
+      "total_wall_seconds_all_phases": 3.288773,
+      "n_selected_clients": 8,
+      "n_fogs": 1,
+      "rounds": 5,
+      "global_feature_dim": 14,
+      "availability_profile": "iot_realistic"
+    },
+    "psutil_available": true
+  }
+}

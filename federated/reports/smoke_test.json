@@ -1,0 +1,61 @@
+{
+  "n_rows_dataset": 95864,
+  "n_clients": 21,
+  "n_fogs": 1,
+  "fog_assignment": {
+    "0": [
+      "172.17.0.5",
+      "172.17.0.7",
+      "172.17.0.8",
+      "192.168.1.103",
+      "192.168.1.133",
+      "192.168.1.152",
+      "192.168.1.17",
+      "192.168.1.180",
+      "192.168.1.184",
+      "192.168.1.190",
+      "192.168.1.193",
+      "192.168.1.194",
+      "192.168.1.195",
+      "192.168.1.250",
+      "192.168.1.30",
+      "192.168.1.31",
+      "192.168.1.32",
+      "192.168.1.34",
+      "192.168.1.36",
+      "192.168.1.39",
+      "2405:6e00:10ce:2c00:20c:29ff:feee:e07a"
+    ]
+  },
+  "fedavg_toy_dim": 5,
+  "fedavg_toy_global_mean_first_component": -0.2489571560717793,
+  "costs": {
+    "wall_time_seconds": {
+      "load_clean_csv": 0.26062220000130765,
+      "partition_by_src_ip": 0.028563800000483752,
+      "assign_clients_to_fogs": 2.1300000298651867e-05,
+      "build_client_vectors": 6.399999983841553e-05,
+      "fog_aggregation_fedavg": 9.110000064538326e-05,
+      "cloud_aggregation_fedavg": 3.3599999369471334e-05
+    },
+    "payload_bytes_pickle_estimate": {
+      "all_client_updates": 1471,
+      "fog_updates_to_cloud": 170,
+      "global_broadcast": 167
+    },
+    "process_rss_mb_end": 326.94,
+    "extras": {
+      "load_clean_csv_rss_delta_mb": 19.9062,
+      "partition_by_src_ip_rss_delta_mb": 17.0391,
+      "assign_clients_to_fogs_rss_delta_mb": 0.0,
+      "build_client_vectors_rss_delta_mb": 0.0078,
+      "fog_aggregation_fedavg_rss_delta_mb": 0.0,
+      "cloud_aggregation_fedavg_rss_delta_mb": 0.0,
+      "n_fogs": 1,
+      "n_clients": 21,
+      "interpretation": "Single fog: fog step aggregates all clients; cloud step merges fog models (trivial if one fog).",
+      "total_wall_seconds_all_phases": 0.289396
+    },
+    "psutil_available": true
+  }
+}

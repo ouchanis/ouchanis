@@ -1,0 +1,65 @@
+{
+  "args": {
+    "local_models": ["lstm", "gru"],
+    "modes": ["controlled", "semi_controlled", "realistic"],
+    "rounds": 5,
+    "local_epochs": 2,
+    "learning_rate": 0.0001,
+    "batch_size": 128,
+    "seq_len": 10,
+    "lstm_hidden_size": 64,
+    "lstm_num_layers": 1,
+    "seq_grad_clip": 0.0,
+    "seed": 42,
+    "max_clients": 8,
+    "n_fogs": 1,
+    "device": "auto"
+  },
+  "device": "cuda",
+  "rows": [
+    {
+      "local_model": "lstm",
+      "mode": "controlled",
+      "rounds": 5,
+      "macro_test_f1": 0.9947,
+      "weighted_test_f1": 0.9947
+    },
+    {
+      "local_model": "lstm",
+      "mode": "semi_controlled",
+      "rounds": 5,
+      "macro_test_f1": 0.5816,
+      "weighted_test_f1": 0.3005
+    },
+    {
+      "local_model": "lstm",
+      "mode": "realistic",
+      "rounds": 5,
+      "macro_test_f1": 0.7002,
+      "weighted_test_f1": 0.6111
+    },
+    {
+      "local_model": "gru",
+      "mode": "controlled",
+      "rounds": 5,
+      "macro_test_f1": 0.9840,
+      "weighted_test_f1": 0.9840
+    },
+    {
+      "local_model": "gru",
+      "mode": "semi_controlled",
+      "rounds": 5,
+      "macro_test_f1": 0.7163,
+      "weighted_test_f1": 0.5398
+    },
+    {
+      "local_model": "gru",
+      "mode": "realistic",
+      "rounds": 5,
+      "macro_test_f1": 0.6046,
+      "weighted_test_f1": 0.4752
+    }
+  ],
+  "failures": [],
+  "_provenance": "Materialized locally from the Kaggle T4 run output pasted in chat on 2026-05-24. Re-running federated/scripts/run_phase4_sequence_ablation.py on Kaggle will overwrite this file with the full schema (macro_test_accuracy, weighted_test_accuracy, n_selected_clients, global_feature_dim, report_path, elapsed_seconds also populated)."
+}

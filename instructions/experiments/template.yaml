@@ -1,0 +1,29 @@
+# Copy to experiments/my_run.yaml and adjust. Loaded later by hfl_simulation (TODO).
+
+seed: 42
+
+data:
+  csv: pfe-dataset-main/iot_dataset_clean.csv   # relative to repo root
+  device_col: src_ip
+  min_flows_per_device: 300
+
+hierarchy:
+  n_fogs: 1               # single fog is valid: clients → one fog → cloud (simplest)
+  clients_per_fog: null   # null = assign all partitioned clients round-robin
+
+training:
+  global_rounds: 10
+  local_epochs: 2
+  batch_size: 64
+  learning_rate: 0.001
+
+model:
+  name: mlp_todo          # implement in federated/models/ when ready
+  hidden_dims: [128, 64]
+
+aggregation:
+  fog: fedavg
+  cloud: fedavg
+
+evaluation:
+  test_split: server_held_out   # document how test rows are chosen

@@ -1,0 +1,122 @@
+================================================================================
+SEC_DT_MALWARE_DETECTION — UPDATES
+================================================================================
+
+--------------------------------------------------------------------------------
+§1 CLEANER WORKSPACE  
+--------------------------------------------------------------------------------  
+
+- pfe-dataset-main/ → single source of truth for raw and cleaned data  
+- pfe-baseline-1-main/ → tabular ML pipeline (Random Forest and others)  
+- pfe-baseline-2-main/ → LSTM sequence model  
+- federated/ → hierarchical federated learning (HFL) implementation  
+- drl/ → future DRL integration  
+- instructions/ → documentation and guidance  
+
+--------------------------------------------------------------------------------
+§2  HFL — HIERARCHICAL FEDERATED LEARNING
+--------------------------------------------------------------------------------
+
+Path:
+  federated/
+
+Architecture:
+  IoT Devices → Clients → Fog → Global Model
+
+Key idea:
+- Each client = one device (src_ip)
+- Each client trains locally
+- Models aggregated via FedAvg
+
+--------------------------------------------------------------------------------
+HFL EXPERIMENT MODES
+--------------------------------------------------------------------------------
+
+1. CONTROLLED
+- Only balanced clients
+- Purpose: sanity check
+- Result:
+  → F1 ≈ 0.949
+
+2. SEMI-CONTROLLED
+- Moderate filtering (min_pos / min_neg)
+- Purpose: fair federated setup
+- Result:
+  → F1 ≈ 0.958
+
+3. REALISTIC (MAIN RESULT)
+- Non-IID clients:
+    • some only benign
+    • some only malicious
+    • strong imbalance
+- Result:
+  → Macro F1 ≈ 0.81
+  → Weighted F1 ≈ 0.94
+
+Interpretation:
+→ Performance drops due to heterogeneity
+→ Still strong under realistic conditions
+
+--------------------------------------------------------------------------------
+HFL EXECUTION
+--------------------------------------------------------------------------------
+
+Smoke test (from root path):
+  python -m federated
+
+Full training (from root path):
+  python scripts/run_hfl_training.py
+
+Outputs:
+  reports/
+    training_loop_controlled.json
+    training_loop_semi_controlled.json
+    training_loop_realistic.json
+
+
+--------------------------------------------------------------------------------
+§3  FINAL MODEL COMPARISON
+--------------------------------------------------------------------------------
+
+Random Forest (centralized)   → ~0.996 F1
+LSTM (centralized)           → ~0.951 F1
+HFL (realistic distributed)  → ~0.81 macro F1
+
+Key insight:
+→ Centralized models perform better BUT are unrealistic
+→ HFL handles real-world distributed constraints
+
+
+--------------------------------------------------------------------------------
+§4  NEXT STEP (NOT INCLUDED HERE)
+--------------------------------------------------------------------------------
+
+DRL integration:
+- Add decision-making layer
+- Handle streaming data
+- Optimize detection over time
+
+(See drl/ and test_rl_env.ipynb)
+
+
+--------------------------------------------------------------------------------
+§5  COMMAND SUMMARY
+--------------------------------------------------------------------------------
+
+Import
+  python -m venv .venv
+
+Install:
+  pip install -r requirements.txt
+
+Run RF:
+  python pfe-baseline-1-main/src/main.py
+
+Run LSTM:
+  python pfe-baseline-2-main/src/main.py
+
+Run HFL Smoke Test:
+  python -m federated
+
+Run HFL:
+  python scripts/run_hfl_training.py

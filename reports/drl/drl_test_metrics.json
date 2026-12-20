@@ -1,0 +1,68 @@
+{
+  "DQN": {
+    "accuracy": 0.905827,
+    "precision": 0.864493,
+    "recall": 0.935502,
+    "f1": 0.898597,
+    "fpr": 0.118065,
+    "confusion_matrix": {
+      "tn": 1987,
+      "fp": 266,
+      "fn": 117,
+      "tp": 1697
+    },
+    "n_classifications": 4067,
+    "action_distribution": {
+      "2": 5933,
+      "0": 2104,
+      "1": 1963
+    },
+    "n_eval_steps": 10000,
+    "window_size": 10,
+    "timesteps_trained": 1000000
+  },
+  "PPO": {
+    "accuracy": 0.699703,
+    "precision": 0.910437,
+    "recall": 0.567597,
+    "f1": 0.699255,
+    "fpr": 0.089217,
+    "confusion_matrix": {
+      "tn": 2593,
+      "fp": 254,
+      "fn": 1967,
+      "tp": 2582
+    },
+    "n_classifications": 7396,
+    "action_distribution": {
+      "0": 4560,
+      "1": 2836,
+      "2": 2604
+    },
+    "n_eval_steps": 10000,
+    "window_size": 10,
+    "timesteps_trained": 750000
+  },
+  "A2C": {
+    "accuracy": 0.886977,
+    "precision": 0.857873,
+    "recall": 0.911957,
+    "f1": 0.884089,
+    "fpr": 0.135412,
+    "confusion_matrix": {
+      "tn": 1775,
+      "fp": 278,
+      "fn": 162,
+      "tp": 1678
+    },
+    "n_classifications": 3893,
+    "action_distribution": {
+      "2": 6107,
+      "1": 1956,
+      "0": 1937
+    },
+    "n_eval_steps": 10000,
+    "window_size": 10,
+    "timesteps_trained": 750000
+  }
+}

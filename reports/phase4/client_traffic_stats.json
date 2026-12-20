@@ -1,0 +1,486 @@
+{
+  "args": {
+    "mode": "realistic",
+    "max_clients": 8,
+    "min_flows": 300,
+    "min_pos": 50,
+    "min_neg": 50,
+    "semi_min_pos": 10,
+    "semi_min_neg": 10,
+    "train_frac": 0.7,
+    "val_frac": 0.15,
+    "all_clients": false,
+    "top_attack_types": 3
+  },
+  "cohort_summary": {
+    "n_clients": 8,
+    "profile_counts": {
+      "mixed": 2,
+      "malicious_only": 5,
+      "benign_only": 1
+    },
+    "per_profile_total_flows": {
+      "mixed": 36857,
+      "malicious_only": 36102,
+      "benign_only": 2460
+    },
+    "total_flows": 75419,
+    "total_benign_flows": 4420,
+    "total_malicious_flows": 70999,
+    "cohort_malicious_rate": 0.9413940784152535,
+    "mean_client_malicious_rate": 0.8138574613542668,
+    "median_client_malicious_rate": 1.0,
+    "min_client_flows": 524,
+    "max_client_flows": 32931,
+    "median_client_flows": 3193,
+    "attack_type_counts_cohort": {
+      "injection": 19879,
+      "password": 16008,
+      "ddos": 12277,
+      "xss": 8744,
+      "dos": 6502,
+      "scanning": 4556,
+      "backdoor": 1824,
+      "mitm": 1022,
+      "ransomware": 187
+    }
+  },
+  "per_client": [
+    {
+      "client_id": "192.168.1.193",
+      "profile": "mixed",
+      "n_flows": 3926,
+      "n_benign": 1915,
+      "n_malicious": 2011,
+      "malicious_rate": 0.5122261844116148,
+      "pos_weight_neg_over_pos": 0.9522625559423172,
+      "n_train_flows": 2748,
+      "n_val_flows": 589,
+      "n_test_flows": 589,
+      "n_train_pos": 1824,
+      "n_train_neg": 924,
+      "n_val_pos": 0,
+      "n_val_neg": 589,
+      "n_test_pos": 187,
+      "n_test_neg": 402,
+      "dominant_attack_type": "backdoor",
+      "n_distinct_attack_types": 2,
+      "attack_type_counts": {
+        "backdoor": 1824,
+        "ransomware": 187
+      },
+      "attack_type_fractions": {
+        "backdoor": 0.9070114370959722,
+        "ransomware": 0.09298856290402785
+      },
+      "top_attack_fractions": [
+        {
+          "type": "backdoor",
+          "fraction": 0.9070114370959722,
+          "count": 1824
+        },
+        {
+          "type": "ransomware",
+          "fraction": 0.09298856290402785,
+          "count": 187
+        }
+      ],
+      "proto_counts": {
+        "tcp": 3733,
+        "udp": 192,
+        "icmp": 1
+      },
+      "proto_dominant": "tcp",
+      "duration_mean": 189.1015624493123,
+      "duration_median": 0.0188995,
+      "src_bytes_mean": 714.5040753948039,
+      "src_bytes_median": 0.0,
+      "dst_bytes_mean": 5206.717014773306,
+      "dst_bytes_median": 0.0,
+      "src_pkts_mean": 54.88003056546103,
+      "src_pkts_median": 1.0,
+      "dst_pkts_mean": 10.101884870096791,
+      "dst_pkts_median": 1.0
+    },
+    {
+      "client_id": "192.168.1.30",
+      "profile": "mixed",
+      "n_flows": 32931,
+      "n_benign": 45,
+      "n_malicious": 32886,
+      "malicious_rate": 0.9986335064225198,
+      "pos_weight_neg_over_pos": 0.0013683634373289546,
+      "n_train_flows": 23051,
+      "n_val_flows": 4940,
+      "n_test_flows": 4940,
+      "n_train_pos": 23006,
+      "n_train_neg": 45,
+      "n_val_pos": 4940,
+      "n_val_neg": 0,
+      "n_test_pos": 4940,
+      "n_test_neg": 0,
+      "dominant_attack_type": "ddos",
+      "n_distinct_attack_types": 5,
+      "attack_type_counts": {
+        "ddos": 9887,
+        "dos": 5257,
+        "injection": 7801,
+        "password": 7775,
+        "scanning": 2166
+      },
+      "attack_type_fractions": {
+        "ddos": 0.30064465121936385,
+        "dos": 0.15985525755640698,
+        "injection": 0.23721340388007053,
+        "password": 0.23642279389405826,
+        "scanning": 0.06586389345010035
+      },
+      "top_attack_fractions": [
+        {
+          "type": "ddos",
+          "fraction": 0.30064465121936385,
+          "count": 9887
+        },
+        {
+          "type": "injection",
+          "fraction": 0.23721340388007053,
+          "count": 7801
+        },
+        {
+          "type": "password",
+          "fraction": 0.23642279389405826,
+          "count": 7775
+        }
+      ],
+      "proto_counts": {
+        "tcp": 28772,
+        "udp": 4159
+      },
+      "proto_dominant": "tcp",
+      "duration_mean": 8.624226334608727,
+      "duration_median": 0.01858,
+      "src_bytes_mean": 532917.1751844767,
+      "src_bytes_median": 58.0,
+      "dst_bytes_mean": 640918.2508578543,
+      "dst_bytes_median": 58.0,
+      "src_pkts_mean": 6.542589049831466,
+      "src_pkts_median": 4.0,
+      "dst_pkts_mean": 6.616045671252012,
+      "dst_pkts_median": 2.0
+    },
+    {
+      "client_id": "192.168.1.31",
+      "profile": "malicious_only",
+      "n_flows": 24363,
+      "n_benign": 0,
+      "n_malicious": 24363,
+      "malicious_rate": 1.0,
+      "pos_weight_neg_over_pos": 0.0,
+      "n_train_flows": 17054,
+      "n_val_flows": 3654,
+      "n_test_flows": 3655,
+      "n_train_pos": 17054,
+      "n_train_neg": 0,
+      "n_val_pos": 3654,
+      "n_val_neg": 0,
+      "n_test_pos": 3655,
+      "n_test_neg": 0,
+      "dominant_attack_type": "injection",
+      "n_distinct_attack_types": 6,
+      "attack_type_counts": {
+        "ddos": 2386,
+        "dos": 553,
+        "injection": 12078,
+        "mitm": 502,
+        "password": 8233,
+        "scanning": 611
+      },
+      "attack_type_fractions": {
+        "ddos": 0.09793539383491359,
+        "dos": 0.02269835406148668,
+        "injection": 0.4957517547100111,
+        "mitm": 0.02060501580265156,
+        "password": 0.3379304683331281,
+        "scanning": 0.025079013257808973
+      },
+      "top_attack_fractions": [
+        {
+          "type": "injection",
+          "fraction": 0.4957517547100111,
+          "count": 12078
+        },
+        {
+          "type": "password",
+          "fraction": 0.3379304683331281,
+          "count": 8233
+        },
+        {
+          "type": "ddos",
+          "fraction": 0.09793539383491359,
+          "count": 2386
+        }
+      ],
+      "proto_counts": {
+        "tcp": 22081,
+        "udp": 2272,
+        "icmp": 10
+      },
+      "proto_dominant": "tcp",
+      "duration_mean": 5.254111181135329,
+      "duration_median": 0.085012,
+      "src_bytes_mean": 1397207.3019332595,
+      "src_bytes_median": 168.0,
+      "dst_bytes_mean": 1354292.5660632928,
+      "dst_bytes_median": 1919.0,
+      "src_pkts_mean": 8.934449780404712,
+      "src_pkts_median": 5.0,
+      "dst_pkts_mean": 6.575298608545745,
+      "dst_pkts_median": 5.0
+    },
+    {
+      "client_id": "192.168.1.32",
+      "profile": "malicious_only",
+      "n_flows": 9986,
+      "n_benign": 0,
+      "n_malicious": 9986,
+      "malicious_rate": 1.0,
+      "pos_weight_neg_over_pos": 0.0,
+      "n_train_flows": 6990,
+      "n_val_flows": 1498,
+      "n_test_flows": 1498,
+      "n_train_pos": 6990,
+      "n_train_neg": 0,
+      "n_val_pos": 1498,
+      "n_val_neg": 0,
+      "n_test_pos": 1498,
+      "n_test_neg": 0,
+      "dominant_attack_type": "xss",
+      "n_distinct_attack_types": 2,
+      "attack_type_counts": {
+        "scanning": 1779,
+        "xss": 8207
+      },
+      "attack_type_fractions": {
+        "scanning": 0.17814940917284197,
+        "xss": 0.8218505908271581
+      },
+      "top_attack_fractions": [
+        {
+          "type": "xss",
+          "fraction": 0.8218505908271581,
+          "count": 8207
+        },
+        {
+          "type": "scanning",
+          "fraction": 0.17814940917284197,
+          "count": 1779
+        }
+      ],
+      "proto_counts": {
+        "tcp": 8583,
+        "udp": 1403
+      },
+      "proto_dominant": "tcp",
+      "duration_mean": 23.46332306088524,
+      "duration_median": 3.229418,
+      "src_bytes_mean": 277275.02823953534,
+      "src_bytes_median": 80.0,
+      "dst_bytes_mean": 966.6668335669938,
+      "dst_bytes_median": 311.0,
+      "src_pkts_mean": 4.156018425796114,
+      "src_pkts_median": 3.0,
+      "dst_pkts_mean": 3.199078710194272,
+      "dst_pkts_median": 2.0
+    },
+    {
+      "client_id": "192.168.1.39",
+      "profile": "malicious_only",
+      "n_flows": 692,
+      "n_benign": 0,
+      "n_malicious": 692,
+      "malicious_rate": 1.0,
+      "pos_weight_neg_over_pos": 0.0,
+      "n_train_flows": 484,
+      "n_val_flows": 104,
+      "n_test_flows": 104,
+      "n_train_pos": 484,
+      "n_train_neg": 0,
+      "n_val_pos": 104,
+      "n_val_neg": 0,
+      "n_test_pos": 104,
+      "n_test_neg": 0,
+      "dominant_attack_type": "dos",
+      "n_distinct_attack_types": 1,
+      "attack_type_counts": {
+        "dos": 692
+      },
+      "attack_type_fractions": {
+        "dos": 1.0
+      },
+      "top_attack_fractions": [
+        {
+          "type": "dos",
+          "fraction": 1.0,
+          "count": 692
+        }
+      ],
+      "proto_counts": {
+        "tcp": 692
+      },
+      "proto_dominant": "tcp",
+      "duration_mean": 0.44849077456647396,
+      "duration_median": 0.440107,
+      "src_bytes_mean": 0.0,
+      "src_bytes_median": 0.0,
+      "dst_bytes_mean": 0.0,
+      "dst_bytes_median": 0.0,
+      "src_pkts_mean": 121.51156069364161,
+      "src_pkts_median": 100.0,
+      "dst_pkts_mean": 0.0,
+      "dst_pkts_median": 0.0
+    },
+    {
+      "client_id": "192.168.1.36",
+      "profile": "malicious_only",
+      "n_flows": 537,
+      "n_benign": 0,
+      "n_malicious": 537,
+      "malicious_rate": 1.0,
+      "pos_weight_neg_over_pos": 0.0,
+      "n_train_flows": 375,
+      "n_val_flows": 81,
+      "n_test_flows": 81,
+      "n_train_pos": 375,
+      "n_train_neg": 0,
+      "n_val_pos": 81,
+      "n_val_neg": 0,
+      "n_test_pos": 81,
+      "n_test_neg": 0,
+      "dominant_attack_type": "xss",
+      "n_distinct_attack_types": 1,
+      "attack_type_counts": {
+        "xss": 537
+      },
+      "attack_type_fractions": {
+        "xss": 1.0
+      },
+      "top_attack_fractions": [
+        {
+          "type": "xss",
+          "fraction": 1.0,
+          "count": 537
+        }
+      ],
+      "proto_counts": {
+        "tcp": 460,
+        "udp": 77
+      },
+      "proto_dominant": "tcp",
+      "duration_mean": 42.94264122905028,
+      "duration_median": 6.253567,
+      "src_bytes_mean": 1305.9459962756052,
+      "src_bytes_median": 1516.0,
+      "dst_bytes_mean": 1352.1024208566107,
+      "dst_bytes_median": 1004.0,
+      "src_pkts_mean": 5.009310986964619,
+      "src_pkts_median": 6.0,
+      "dst_pkts_mean": 4.210428305400373,
+      "dst_pkts_median": 4.0
+    },
+    {
+      "client_id": "192.168.1.34",
+      "profile": "malicious_only",
+      "n_flows": 524,
+      "n_benign": 0,
+      "n_malicious": 524,
+      "malicious_rate": 1.0,
+      "pos_weight_neg_over_pos": 0.0,
+      "n_train_flows": 366,
+      "n_val_flows": 79,
+      "n_test_flows": 79,
+      "n_train_pos": 366,
+      "n_train_neg": 0,
+      "n_val_pos": 79,
+      "n_val_neg": 0,
+      "n_test_pos": 79,
+      "n_test_neg": 0,
+      "dominant_attack_type": "mitm",
+      "n_distinct_attack_types": 2,
+      "attack_type_counts": {
+        "ddos": 4,
+        "mitm": 520
+      },
+      "attack_type_fractions": {
+        "ddos": 0.007633587786259542,
+        "mitm": 0.9923664122137404
+      },
+      "top_attack_fractions": [
+        {
+          "type": "mitm",
+          "fraction": 0.9923664122137404,
+          "count": 520
+        },
+        {
+          "type": "ddos",
+          "fraction": 0.007633587786259542,
+          "count": 4
+        }
+      ],
+      "proto_counts": {
+        "tcp": 252,
+        "udp": 236,
+        "icmp": 36
+      },
+      "proto_dominant": "tcp",
+      "duration_mean": 27.79719751526718,
+      "duration_median": 0.24799349999999998,
+      "src_bytes_mean": 7303.843511450382,
+      "src_bytes_median": 168.0,
+      "dst_bytes_mean": 5236.942748091603,
+      "dst_bytes_median": 436.0,
+      "src_pkts_mean": 45.75763358778626,
+      "src_pkts_median": 4.0,
+      "dst_pkts_mean": 47.75954198473283,
+      "dst_pkts_median": 2.0
+    },
+    {
+      "client_id": "192.168.1.180",
+      "profile": "benign_only",
+      "n_flows": 2460,
+      "n_benign": 2460,
+      "n_malicious": 0,
+      "malicious_rate": 0.0,
+      "pos_weight_neg_over_pos": null,
+      "n_train_flows": 1722,
+      "n_val_flows": 369,
+      "n_test_flows": 369,
+      "n_train_pos": 0,
+      "n_train_neg": 1722,
+      "n_val_pos": 0,
+      "n_val_neg": 369,
+      "n_test_pos": 0,
+      "n_test_neg": 369,
+      "dominant_attack_type": null,
+      "n_distinct_attack_types": 0,
+      "attack_type_counts": {},
+      "attack_type_fractions": {},
+      "top_attack_fractions": [],
+      "proto_counts": {
+        "udp": 2434,
+        "tcp": 17,
+        "icmp": 9
+      },
+      "proto_dominant": "udp",
+      "duration_mean": 1.066241367479675,
+      "duration_median": 0.002211,
+      "src_bytes_mean": 72.20691056910569,
+      "src_bytes_median": 41.0,
+      "dst_bytes_mean": 953.6971544715448,
+      "dst_bytes_median": 89.0,
+      "src_pkts_mean": 2.153658536585366,
+      "src_pkts_median": 1.0,
+      "dst_pkts_mean": 2.210569105691057,
+      "dst_pkts_median": 1.0
+    }
+  ]
+}

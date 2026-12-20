@@ -1,0 +1,982 @@
+\chapter{Implementation and Results}
+\label{ch:design}
+\section{Chapter Introduction and Roadmap}
+This chapter presents the implementation and experimental evaluation of the proposed IoT malware-detection platform. The aim is to move from the conceptual design of the previous chapters to a working system that can be trained, evaluated, and observed inside a smart-home digital twin. The chapter therefore combines three complementary views of the work: the software architecture that connects data processing, model training, federated orchestration, and deployment; the quantitative results obtained on TON-IoT traffic; and the operational behaviour of the trained detector when attack scenarios are injected in UE5.
+
+The organisation of the chapter follows the five planes shown in Figure~\ref{fig:des-platform-arch}. Section~\ref{sec:des-data} describes the data plane, including cleaning, per-\texttt{src\_ip} partitioning, temporal splitting, and cohort construction. Sections~\ref{sec:des-baselines} and~\ref{sec:des-drl-central} describe the training plane for centralised supervised and DRL baselines. Sections~\ref{sec:des-hfl}--\ref{sec:des-ablations} describe the federated orchestration plane, where supervised HFL, sequence models, federated DRL, IoT availability, and FedProx are evaluated. Sections~\ref{sec:dep-mqtt} and~\ref{sec:dep-wire} then explain the serving plane, and Sections~\ref{sec:dep-twin}--\ref{sec:dep-scenarios} close the implementation with the UE5 twin and observability layer.
+
+The evaluation is organised around a progressive comparison. First, centralised supervised and DRL baselines establish the reference performance that can be achieved when all data is pooled. Next, hierarchical federated learning is evaluated under increasingly realistic non-IID client partitions, including partial IoT availability and severe class skew. Finally, the best trained detector is connected to the digital twin through MQTT/TLS so that model decisions become visible per-device alerts. This organisation makes it possible to discuss not only which model performs best, but also what is gained or lost when privacy, heterogeneity, sequential decision-making, and deployment constraints are introduced.
+\section{Five-Plane Platform Architecture}
+\label{sec:des-arch}
+
+Before presenting the results, this section describes the platform that produced them. The system forms a single pipeline that takes raw network traffic as input and outputs per-device security decisions inside a smart-home digital twin. Its design is guided by three concerns: keeping device data local, enforcing identical preprocessing at training and inference time, and reusing one orchestration structure across the compared paradigms.
+
+\begin{itemize}
+\item \textbf{Data locality.} In federated settings, raw flow records stay on the device that generated them; only parameters or policy weights are exchanged with fog and cloud layers.
+\item \textbf{Train/serve consistency.} A single preprocessing artefact --- the \emph{data bundle} of Section~\ref{sec:des-data-bundle} --- is fitted once during training and reused unchanged at inference time.
+\item \textbf{Trainer interchangeability.} The same federated loop supports MLP, LSTM, GRU, DQN, A2C, and PPO through a thin local-trainer interface.
+\item \textbf{Operational legibility.} Each agent decision is published as an event and reflected in the digital twin as a visible state change on the corresponding device.
+\end{itemize}
+
+These principles map to the five-layer architecture in Figure~\ref{fig:des-platform-arch}, which describes the path from raw TON-IoT traffic to an alert in the UE5 environment.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+font=\footnotesize,
+every node/.style={align=center},
+banner/.style={rectangle, rounded corners, draw, very thick,
+minimum width=13.4cm, minimum height=0.55cm,
+font=\footnotesize\bfseries},
+block/.style={rectangle, rounded corners, draw,
+minimum width=2.9cm, minimum height=0.95cm,
+inner sep=2pt},
+data/.style ={block, fill=blue!10},
+train/.style ={block, fill=orange!15},
+fed/.style ={block, fill=red!12},
+serve/.style ={block, fill=green!15},
+twin/.style ={block, fill=violet!12},
+arr/.style={-Latex, thick}
+]
+\def\xA{-5.0}
+\def\xB{-1.7}
+\def\xC{ 1.7}
+\def\xD{ 5.0}
+
+\node[banner, fill=blue!8] (B1) at (0, 7.1) {(1) Data plane};
+\node[data] (raw) at (\xA, 6.1) {Raw TON-IoT\\ \scriptsize CSV captures};
+\node[data] (clean) at (\xB, 6.1) {Cleaning\\ \scriptsize 14 numeric features};
+\node[data] (split) at (\xC, 6.1) {Per-\texttt{src\_ip}\\ \scriptsize partitioning};
+\node[data] (regime) at (\xD, 6.1) {Cohort regime\\ \scriptsize ctrl / semi / real};
+
+\node[banner, fill=orange!10] (B2) at (0, 4.8) {(2) Training plane};
+\node[train] (rf) at (\xA, 3.8) {Centralised\\ \scriptsize RF / LSTM};
+\node[train] (drlc) at (\xB, 3.8) {Centralised DRL\\ \scriptsize DQN / A2C / PPO};
+\node[train] (sup) at (\xC, 3.8) {Federated\\ \scriptsize MLP / LSTM / GRU};
+\node[train] (drlf) at (\xD, 3.8) {Federated DRL\\ \scriptsize policy weights};
+
+\node[banner, fill=red!8] (B3) at (0, 2.5) {(3) Federated orchestration};
+\node[fed] (cloud) at (\xA, 1.5) {Cloud\\ \scriptsize global model $\mathbf{w}_t$};
+\node[fed] (fog) at (\xB, 1.5) {Fog\\ \scriptsize aggregator};
+\node[fed] (clients) at (\xC, 1.5) {IoT clients\\ \scriptsize one per \texttt{src\_ip}};
+\node[fed] (avail) at (\xD, 1.5) {Availability\\ \scriptsize Bernoulli + floor};
+
+\node[banner, fill=green!10] (B4) at (0, 0.2) {(4) Serving plane};
+\node[serve] (bundle) at (\xA, -0.8) {Data bundle\\ \scriptsize scaler + encoders};
+\node[serve] (pool) at (\xB, -0.8) {Dataset pool\\ \scriptsize per-device flows};
+\node[serve] (infer) at (\xC, -0.8) {Inference\\ \scriptsize $W{=}10$, ternary};
+\node[serve] (mqtt) at (\xD, -0.8) {MQTT / TLS\\ \scriptsize Mosquitto broker};
+
+\node[banner, fill=violet!10] (B5) at (0, -2.1) {(5) Twin and observability};
+\node[twin] (ue) at (\xA, -3.1) {UE5 actors\\ \scriptsize \texttt{AIoTDevice}};
+\node[twin] (lights) at (\xB, -3.1) {Status lights\\ \scriptsize green / yellow / red};
+\node[twin] (inj) at (\xC, -3.1) {Attack injector\\ \scriptsize mode commands};
+\node[twin] (obs) at (\xD, -3.1) {Operator view\\ \scriptsize in-world PIE demo};
+
+\draw[arr] (clean.south) -- ++(0,-0.25) -| (rf.north);
+\draw[arr] (regime.south) -- ++(0,-0.25) -| (drlc.north);
+\draw[arr] (regime.south) -- ++(0,-0.25) -| (drlf.north);
+\draw[arr] (drlc.south) -- ++(0,-0.25) -| (cloud.north);
+\draw[arr] (sup.south) -- ++(0,-0.25) -| (fog.north);
+\draw[arr] (drlf.south) -- ++(0,-0.25) -| (clients.north);
+\draw[arr] (cloud.south) -- ++(0,-0.25) -| (bundle.north);
+\draw[arr] (clients.south) -- ++(0,-0.25) -| (infer.north);
+\draw[arr] (mqtt.south) -- ++(0,-0.25) -| (ue.north);
+\draw[arr] (mqtt.south) -- ++(0,-0.25) -| (lights.north);
+\draw[arr] (inj.north) -- ++(0, 0.25) -| (pool.south);
+\end{tikzpicture}%
+}
+\caption{Layered architecture of the IoT malware-detection platform.}
+\label{fig:des-platform-arch}
+\end{figure}
+
+Reading the figure top to bottom: the data plane prepares per-device partitions; the training plane hosts the four compared paradigms; the federated layer provides the cloud--fog--client topology with availability control; the serving layer deploys the learned model; and the twin layer visualises alerts in UE5. The federated layer and its communication cost deserve closer examination.
+
+The HFL stack is shown in Figure~\ref{fig:des-hfl-topology}. IoT clients keep their local data and train locally; the fog performs first-level aggregation; and the cloud maintains the global state. The same structure is reused for both supervised and DRL trainers.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+font=\small,
+every node/.style={align=center},
+cloud/.style={cylinder, shape border rotate=90, draw, fill=blue!10,
+minimum width=2.4cm, minimum height=1.0cm},
+fog/.style={rectangle, rounded corners, draw, fill=orange!15,
+minimum width=2.4cm, minimum height=0.8cm},
+client/.style={rectangle, draw, fill=green!10,
+minimum width=1.5cm, minimum height=0.7cm},
+arrow/.style={-Latex, thick},
+dashedarrow/.style={-Latex, thick, dashed}
+]
+\node[cloud] (cloud) {Cloud server\\ global model $\mathbf{w}_t$};
+\node[fog, below=1.0cm of cloud] (fog) {Fog node\\ local aggregator};
+\node[client, below left=1.2cm and 1.6cm of fog] (c1) {IoT client 1\\ \scriptsize src\_ip $A$};
+\node[client, below=1.2cm of fog] (c2) {IoT client 2\\ \scriptsize src\_ip $B$};
+\node[client, below right=1.2cm and 1.6cm of fog] (c3) {IoT client $K$\\ \scriptsize src\_ip $Z$};
+\draw[arrow] (cloud) -- node[right]{\scriptsize broadcast $\mathbf{w}_t$} (fog);
+\draw[arrow] (fog) -- (c1);
+\draw[arrow] (fog) -- (c2);
+\draw[arrow] (fog) -- (c3);
+\draw[dashedarrow] (c1) to[bend left=15] node[left]{\scriptsize $\mathbf{w}_t^{(1)}$} (fog);
+\draw[dashedarrow] (c2) -- node[right]{\scriptsize $\mathbf{w}_t^{(2)}$} (fog);
+\draw[dashedarrow] (c3) to[bend right=15] node[right]{\scriptsize $\mathbf{w}_t^{(K)}$} (fog);
+\draw[dashedarrow] (fog) to[bend right=30] node[left]{\scriptsize aggregated update} (cloud);
+\end{tikzpicture}
+\caption{Three-tier hierarchical federated learning topology.}
+\label{fig:des-hfl-topology}
+\end{figure}
+
+Each round follows the same sequence: the cloud broadcasts $\mathbf{w}_t$, active clients train locally, the fog averages client updates, and the cloud aggregates fog updates into $\mathbf{w}_{t+1}$. Because only model parameters are exchanged, the communication cost depends on parameter size rather than raw data volume. In the realistic MLP regime, orchestration logs show about \textbf{142~KB per round} and \textbf{710~KB} in total.
+
+The platform is implemented mainly in Python~3.11, with a thin C++/Blueprint layer in UE5. Core packages include \texttt{stable-baselines3}, \texttt{gymnasium}, \texttt{torch}, \texttt{scikit-learn}, and \texttt{paho-mqtt}. The HFL stack is implemented in-house to keep aggregation behaviour and round-level diagnostics auditable.
+
+%======================================================================
+\section{Data Plane: Dataset, Features, and Per-Device Cohorts}
+\label{sec:des-data}
+
+This section specialises the data layer of the platform to the dataset and preprocessing pipeline used in all experiments.
+
+\textbf{Dataset and feature pipeline.} We use cleaned TON-IoT traffic~\cite{moustafa2019toniot} as the common dataset for every model. Each flow has a binary label (benign / malicious) and an attack-family annotation used for diagnostics. After removing identifiers and attack-type fields, the pipeline keeps fourteen numeric features. A \texttt{StandardScaler} is fitted on the pooled training split and reused unchanged at validation and test time. In federated settings, the natural client unit is one source IP per client, which produces realistic non-IID partitions.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\footnotesize]
+\def\bar#1#2#3#4{
+\fill[green!50!black] (#1,0) rectangle (#1+0.45, #2);
+\fill[red!70!black] (#1,#2) rectangle (#1+0.45, #2+#3);
+\node[below] at (#1+0.225,0) {\scriptsize #4};}
+\begin{scope}
+\draw[->] (0,0) -- (8.2,0) node[right]{client};
+\draw[->] (0,0) -- (0,3.2) node[above]{flows};
+\bar{0.4}{2.4}{0.1}{$c_1$}
+\bar{1.2}{1.8}{0.8}{$c_2$}
+\bar{2.0}{0.2}{2.4}{$c_3$}
+\bar{2.8}{2.6}{0.05}{$c_4$}
+\bar{3.6}{0.6}{1.6}{$c_5$}
+\bar{4.4}{2.5}{0.15}{$c_6$}
+\bar{5.2}{0.1}{2.2}{$c_7$}
+\bar{6.0}{1.4}{1.1}{$c_8$}
+\node[right, fill=green!50!black, text=white, inner sep=2pt] at (7.2,2.5) {benign};
+\node[right, fill=red!70!black, text=white, inner sep=2pt] at (7.2,2.0) {malicious};
+\end{scope}
+\end{tikzpicture}
+\caption{Per-client class skew in the realistic cohort.}
+\label{fig:des-client-skew}
+\end{figure}
+
+\textbf{Per-device temporal split and cohort regimes.} Within each client, row order is preserved and split into 70\% training, 15\% validation, and 15\% test. The orchestrator then selects clients under four regimes: \textbf{Controlled}, \textbf{Semi-controlled}, \textbf{Realistic}, and \textbf{Realistic-balanced}. For federated tables, \emph{macro} denotes the unweighted average of per-client metrics, while \emph{weighted} averages the same metrics by held-out client sample count. On cohorts that contain single-class clients, \emph{micro} metrics pool all per-client confusion counts before derivation and are the defensible headline for federated DRL (Section~\ref{sec:des-fed-drl-fixes}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\footnotesize]
+\fill[green!30] (0,0) rectangle (7,0.7);
+\fill[orange!30](7,0) rectangle (8.5,0.7);
+\fill[red!25] (8.5,0) rectangle (10,0.7);
+\draw (0,0) rectangle (10,0.7);
+\node at (3.5,0.35) {Training (70\%)};
+\node at (7.75,0.35) {Val (15\%)};
+\node at (9.25,0.35) {Test (15\%)};
+\draw[->] (0,-0.1) -- (10,-0.1) node[right]{row order};
+\end{tikzpicture}
+\caption{Per-client temporal split.}
+\label{fig:des-temporal-split}
+\end{figure}
+
+\textbf{Realistic-balanced cohort.}
+Inspection of the realistic 8-client partition showed that five clients see
+only attack traffic, one sees only benign traffic, and only one client is
+roughly balanced. FedAvg on this partition can bias a global policy toward
+\emph{always malicious} predictions, which appears later as TN${=}0$ and
+FPR${=}1.0$ in the naive federated-DRL baseline.
+
+To study heterogeneity without fabricating traffic, we added a fourth
+selection regime, \textbf{Realistic-balanced}: retain all mixed clients, then
+cap single-class clients at $\lceil r \cdot n_{\text{mixed}}\rceil$ with
+default $r{=}1.5$. On TON-IoT this yields a \textbf{5-client} cohort
+(2 mixed, 2 malicious-only, 1 benign-only); the three smallest malicious-only
+devices are excluded from \emph{selection}, not from the dataset.
+
+\begin{table}[H]
+\centering
+\caption{Per-client traffic profiles in the realistic 8-client cohort.}
+\label{tab:des-client-profiles}
+\footnotesize
+\begin{tabular}{@{}llrr@{}}
+\toprule
+\textbf{src\_ip} & \textbf{Profile} & \textbf{Flows} & \textbf{Mal.\ rate} \\
+\midrule
+192.168.1.180 & benign-only    & 2\,460  & 0.000 \\
+192.168.1.193 & mixed          & 3\,926  & 0.512 \\
+192.168.1.30  & mixed (skewed) & 32\,931 & 0.999 \\
+192.168.1.31  & malicious-only & 24\,363 & 1.000 \\
+192.168.1.32  & malicious-only &  9\,986 & 1.000 \\
+192.168.1.34  & malicious-only &    524  & 1.000 \\
+192.168.1.36  & malicious-only &    537  & 1.000 \\
+192.168.1.39  & malicious-only &    692  & 1.000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The DRL data bundle.} To remove train/serve drift, the pipeline writes a reusable \emph{data bundle} containing encoders, the fitted scaler, selected devices, row indices, and per-device parquet frames.
+\label{sec:des-data-bundle}%
+The same bundle is loaded at offline evaluation and live inference time, ensuring that the policy always sees identically processed inputs.
+
+%======================================================================
+\section{Training Plane: Centralised Supervised Baselines}
+\label{sec:des-baselines}
+
+The centralised baselines define a reference ceiling on the same data. They are not part of the federated experiments, but provide comparison points for both centralised and federated DRL results.
+
+\paragraph{Random Forest.}
+Using a global stratified split and validation-based model selection, the Random Forest reaches F1~$\approx 0.996$ with FPR~$\approx 0.009$ on the binary task. Per-attack recall remains very strong overall, though some rare families such as \emph{mitm} and \emph{ransomware} show lower recall.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{per_class_recall_RF}
+\caption{Per-attack recall of the Random Forest baseline.}
+\label{fig:des-rf-perclass}
+\end{figure}
+
+Figure~\ref{fig:des-rf-perclass} shows why the aggregate RF score must be interpreted carefully: high-volume attack families are almost saturated, while rare families such as \emph{mitm} and \emph{ransomware} lose more recall. This supports the later decision to report more than one metric and to discuss minority-class behaviour explicitly.
+
+\paragraph{Centralised LSTM.}
+The centralised LSTM uses sliding windows and early stopping on validation F1, reaching test F1~$\approx 0.936$. It captures temporal structure, but unlike DRL it has neither an \emph{Observe} action nor an explicit asymmetric reward. Table~\ref{tab:des-baselines-central} summarises both baselines.
+
+\begin{table}[H]
+\centering
+\caption{Centralised supervised baselines on TON-IoT.}
+\label{tab:des-baselines-central}
+\begin{tabular}{lrrrr}
+\toprule
+Model & Accuracy & Precision & Recall & F1 \\
+\midrule
+Random Forest & 0.995 & 0.997 & 0.996 & \textbf{0.996} \\
+LSTM & 0.976 & 0.991 & 0.887 & 0.936 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%======================================================================
+\section{Training Plane: Centralised DRL Gateway}
+\label{sec:des-drl-central}
+
+This section presents the strongest standalone DRL configuration. The DRL formulation addresses three key limitations of static IDS: no deferral, no cost-sensitive decision-making, and no sequential adaptation.
+
+\paragraph{Gateway MDP and reward shaping.}
+The proposed IoT malware-detection gateway is modelled as an intrusion detection MDP over a sliding window of $W=10$ flows. Each observation contains the feature window, a one-hot device identity, and the current fill rate. The action space is ternary: \emph{Benign}, \emph{Malicious}, or \emph{Observe}. \emph{Observe} delays the decision and consumes one more flow; the other two actions terminate the window and emit its label. A safety guard requires at least three \emph{Observe} steps before any terminal decision.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    font=\small,
+    >=Latex,
+    node distance=3cm,
+    state/.style={
+        draw,
+        rounded corners=4pt,
+        fill=blue!8,
+        minimum width=2.8cm,
+        minimum height=1.2cm,
+        align=center
+    },
+    action/.style={
+        draw,
+        rounded corners=4pt,
+        minimum width=2.6cm,
+        minimum height=1cm,
+        align=center,
+        thick
+    },
+    benign/.style={action, fill=green!10},
+    malicious/.style={action, fill=red!10},
+    observe/.style={action, fill=orange!10},
+    edge/.style={->, thick}
+]
+
+% State
+\node[state] (s) {State $s_t$\\Flow window ($W=10$)};
+
+% Actions
+\node[benign, above right=1.3cm and 3.5cm of s] (b)
+{Classify\\Benign};
+
+\node[malicious, right=4.8cm of s] (m)
+{Classify\\Malicious};
+
+\node[observe, below right=1.3cm and 3.5cm of s] (o)
+{Observe\\Reward $=-c_o$};
+
+% Transitions
+\draw[edge] (s) -- node[above,sloped]{Action 0} (b);
+\draw[edge] (s) -- node[above]{Action 1} (m);
+\draw[edge] (s) -- node[below,sloped]{Action 2} (o);
+
+% Observe returns to the state after consuming one additional flow.
+\draw[edge]
+(o.west) to[out=180,in=-90]
+node[left]{Next flow}
+(s.south);
+
+\end{tikzpicture}
+\caption{Markov decision process used by the gateway agent. At each state, the agent may classify the flow as benign, classify it as malicious, or defer the decision through an observation action.}
+\label{fig:des-mdp}
+\end{figure}
+
+The reward makes the security/operations trade-off explicit: correct decisions earn $+1$; false positives and false negatives are penalised; and \emph{Observe} incurs a small delay cost. The centralised baseline uses a symmetric profile, whereas the federated DRL setup later adopts an FN-heavier profile. In both cases, the exact reward configuration is persisted with the checkpoints.
+
+\paragraph{Training protocol and headline results.}
+DQN, A2C, and PPO are all trained under the same fixed step budget with identical seeds and evaluated through deterministic test rollouts. Table~\ref{tab:des-drl-central} reports the resulting metrics.
+
+\begin{table}[H]
+\centering
+\caption{Centralised DRL test-rollout metrics (seed 42).}
+\label{tab:des-drl-central}
+\begin{tabular}{lrrrrr}
+\toprule
+Algo & Acc & Prec & Rec & F1 & FPR \\
+\midrule
+\textbf{DQN} & \textbf{0.906} & 0.865 & \textbf{0.936} & \textbf{0.899} & 0.118 \\
+A2C          & 0.887          & 0.858 & 0.912          & 0.884          & 0.135 \\
+PPO          & 0.700          & 0.910 & 0.568          & 0.699          & 0.089 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+DQN achieves the best DRL result with F1~$=0.899$ and FPR~$=0.118$. It remains below the Random Forest ceiling, but adds two operational advantages: deferral through \emph{Observe} and explicit reward shaping. PPO underperforms at the given budget, while A2C stays close to DQN with a slightly higher FPR.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{drl_action_distribution}
+\caption{Action distribution of the centralised DQN agent.}
+\label{fig:des-drl-actions}
+\end{figure}
+
+Figure~\ref{fig:des-drl-actions} confirms that the DQN does not simply classify every window immediately. The high \emph{Observe} share indicates that the agent uses the third action as intended: it waits for additional flows before committing when the current window is not yet informative enough.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{drl_confusion_matrices}
+\caption{Per-action confusion matrices for DQN, A2C and PPO.}
+\label{fig:des-drl-confusion}
+\end{figure}
+
+Figure~\ref{fig:des-drl-confusion} gives the operational reading behind Table~\ref{tab:des-drl-central}. DQN provides the best balance between recall and false alarms, A2C remains close but with a higher FPR, and PPO is conservative at this training budget because it misses more malicious windows.
+
+%======================================================================
+\section{Federated Orchestration Plane: HFL of Supervised Detectors}
+\label{sec:des-hfl}
+
+This section federates supervised detectors on the same data to provide the main reference point for realistic non-IID evaluation.
+
+\paragraph{Local trainers, aggregation, and hyperparameters.}
+The same federated loop supports MLP, LSTM, GRU, and later DRL trainers. Aggregation at both fog and cloud uses FedAvg on parameter dictionaries. To reduce domination by very large clients, supervised updates are weighted by $\sqrt{n_k}$ rather than raw $n_k$. When profile clustering is enabled, separate profile-level global states are maintained. The default configuration is shown in Table~\ref{tab:des-hfl-hyper}.
+
+\begin{table}[H]
+\centering
+\caption{Default HFL configuration.}
+\label{tab:des-hfl-hyper}
+\begin{tabular}{ll}
+\toprule
+Parameter & Value \\
+\midrule
+Federated rounds (full participation) & 5 \\
+Federated rounds (IoT availability default) & 20 \\
+Federated rounds (realistic-balanced MLP default) & 10 \\
+Local epochs & 2 \\
+Learning rate & $10^{-4}$ \\
+Batch size & 128 \\
+Max clients (realistic) & 8 \\
+Max clients (realistic-balanced) & 5 \\
+Global seed & 42 unless stated otherwise \\
+Sequence length (LSTM/GRU default) & 10 \\
+DRL local timesteps (DQN headline) & 50\,000 / client / round \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:des-hfl-modes} compares FedAvg with an MLP across the three cohort regimes.
+
+\begin{table}[H]
+\centering
+\caption{HFL FedAvg across three cohort regimes (MLP, seed 42).}
+\label{tab:des-hfl-modes}
+\begin{tabular}{lrrrrr}
+\toprule
+Mode & Clients & Macro Acc & \textbf{Macro F1} & Weighted Acc & Weighted F1 \\
+\midrule
+Controlled & 1 & 0.966 & 0.949 & 0.966 & 0.949 \\
+Semi-controlled & 2 & 0.975 & 0.964 & 0.995 & 0.992 \\
+\textbf{Realistic} & \textbf{8} & \textbf{0.787} & \textbf{0.809} & \textbf{0.932} & \textbf{0.940} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{hfl_modes_comparison}
+\caption{HFL FedAvg macro vs.\ weighted F1 across cohort regimes.}
+\label{fig:des-hfl-modes}
+\end{figure}
+
+Figure~\ref{fig:des-hfl-modes} visualises the main non-IID effect. In the realistic regime, weighted F1 remains high because the largest clients are classified well, but macro F1 drops because each client counts equally and several devices contain only one class. This is the main TON-IoT heterogeneity symptom and motivates both sequence-model improvements and the clustering strategy later used for federated DRL.
+
+\subsection{IoT availability and partial participation}
+\label{sec:des-hfl-availability}
+
+To model system heterogeneity, each client receives a deterministic availability profile and samples participation independently at each round. Only active clients train; a configurable floor $K$ can top up the active set if participation becomes too sparse.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\scriptsize, x=0.55cm, y=0.45cm]
+\foreach \r/\row in {0/{1,1,0,1,1,0,1,1,0,1},
+1/{1,1,0,0,1,0,1,1,0,1},
+2/{1,0,1,0,1,0,1,1,0,1},
+3/{1,1,0,1,0,1,0,1,0,1},
+4/{0,1,0,1,0,1,0,1,0,0},
+5/{0,1,0,0,1,0,0,0,0,0},
+6/{0,0,1,0,0,1,0,0,1,0},
+7/{0,0,1,0,0,1,0,0,1,0}} {
+\foreach \v [count=\c] in \row {
+\ifnum\v=1
+\fill[green!60!black] (\c,-\r) rectangle ++(1,1);
+\else
+\fill[gray!25] (\c,-\r) rectangle ++(1,1);
+\fi
+\draw (\c,-\r) rectangle ++(1,1);
+}}
+\foreach \r/\name in {0/always-on,1/always-on,2/battery,3/battery,
+4/LPWAN,5/LPWAN,6/mobile,7/mobile} {
+\node[anchor=east] at (1,-\r+0.5) {client (\name)};}
+\foreach \c in {1,...,10} { \node[above] at (\c+0.5,1) {r\c}; }
+\node[fill=green!60!black, text=white, inner sep=2pt] at (12,0) {active};
+\node[fill=gray!25, inner sep=2pt] at (12,-1) {idle};
+\end{tikzpicture}
+\caption{Client participation matrix over ten federated rounds.}
+\label{fig:des-availability-grid}
+\end{figure}
+
+Figure~\ref{fig:des-availability-grid} should be read row-wise: green cells are rounds where a device is active and grey cells are rounds where it sleeps or drops out. Cameras and monitor-like devices are mostly active, while LPWAN and mobile devices participate sparsely. This matches the availability classes later mirrored in the UE5 twin.
+
+Figure~\ref{fig:des-availability} shows that partial participation increases variance and lowers the median macro F1 relative to the always-on baseline.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{iot_availability_comparison}
+\caption{Full participation vs.\ IoT availability profile (three seeds).}
+\label{fig:des-availability}
+\end{figure}
+
+The important result is not only the lower mean score; it is the high variance across seeds. Availability changes which clients contribute early gradients, so a run can land in a weaker basin even when the model and dataset are unchanged.
+
+%======================================================================
+\section{Federated Orchestration Plane: Sequence Models as the Supervised Federated Ceiling}
+\label{sec:des-hfl-seq}
+
+The recurrent trainers reuse the same per-client temporal split, but convert each client's rows into supervised sliding windows. Several improvements were added after the first recurrent runs:
+\begin{itemize}
+\item \textbf{Capped loss weighting}: per-client \texttt{pos\_weight} is clamped to avoid extreme local objectives.
+\item \textbf{Personalised classifier heads}: only the recurrent encoder is shared, while the final head remains local.
+\item \textbf{Profile clustering}: clients are grouped into mixed, malicious-only, and benign-only profiles.
+\end{itemize}
+
+The strongest configuration combines a GRU, sequence length 10, a personalised head, capped \texttt{pos\_weight}, and profile clustering. Its progression is shown in Table~\ref{tab:des-seq}.
+
+\begin{table}[H]
+\centering
+\caption{Federated sequence-model summary (realistic mode, seed 42).}
+\label{tab:des-seq}
+\begin{tabular}{lrr}
+\toprule
+Sequence model & Macro F1 & Weighted F1 \\
+\midrule
+Baseline LSTM, seq len 10 & 0.700 & 0.611 \\
+Baseline GRU, seq len 10 & 0.605 & 0.475 \\
+Improved GRU, seq len 10 & \textbf{0.869} & \textbf{0.965} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The improved GRU yields the best federated supervised result, with macro F1~$\approx 0.869$ and weighted F1~$\approx 0.965$.
+
+%======================================================================
+\section{Federated Orchestration Plane: Federating the DRL Detector}
+\label{sec:des-fed-drl}
+
+This section federates the DRL gateway into the same HFL stack used for supervised detectors. The first realistic runs exposed a clear pattern: under severe per-IP non-IID partitions, plain FedAvg on policy weights converges to a lower ceiling than the centralised DRL baseline and can collapse to an \emph{always-malicious} policy. A second experimental phase on the realistic-balanced cohort (Section~\ref{sec:des-data}) shows that three heterogeneity-aware mechanisms recover most of that gap (Section~\ref{sec:des-fed-drl-fixes}).
+
+\paragraph{Protocol.}
+Each active client trains an SB3 agent for a fixed number of local steps, then uploads its policy weights. The fog averages client updates and the cloud broadcasts the new policy. For DQN, the target network is resynchronised after each broadcast. Evaluation reuses the same gateway MDP, data bundle, and deterministic test roll-outs as the centralised runs in Section~\ref{sec:des-drl-central}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    font=\small,
+    >=Latex,
+    box/.style={
+        draw,
+        rounded corners=4pt,
+        minimum width=2.7cm,
+        minimum height=0.95cm,
+        align=center
+    },
+    agent/.style={box, fill=blue!8},
+    server/.style={box, fill=orange!12},
+    edge/.style={->, thick},
+    uedge/.style={->, thick, dashed}
+]
+\node[server] (fed) at (0, 2.3) {FedAvg\\{\scriptsize policy weights}};
+\node[server] (g) at (0, 0.15) {Global policy $\pi_t$};
+\node[agent] (a1) at (-3.0, -1.85) {Client 1\\{\scriptsize SB3, $N$ steps}};
+\node[agent] (a2) at (0, -1.85) {Client 2\\{\scriptsize SB3, $N$ steps}};
+\node[agent] (a3) at (3.0, -1.85) {Client $K$\\{\scriptsize SB3, $N$ steps}};
+\draw[edge] (fed) -- node[right,font=\scriptsize]{$\pi_{t+1}$} (g);
+\draw[edge] (g.south west) -- (a1.north);
+\draw[edge] (g) -- (a2);
+\draw[edge] (g.south east) -- (a3.north);
+\node[font=\scriptsize] at (-1.55, -0.75) {broadcast};
+\node[font=\scriptsize] at (1.85, -0.65) {upload};
+\draw[uedge] (a1.north) to[bend left=22] (fed.south west);
+\draw[uedge] (a2.north) to[bend right=22] (fed.south);
+\draw[uedge] (a3.north) to[bend right=22] (fed.south east);
+\node[font=\scriptsize, align=center] at (0, -2.75) {%
+  {\scriptsize DQN: target network resynced after each broadcast}};
+\end{tikzpicture}
+\caption{One federated DRL round: broadcast $\pi_t$, local SB3 training, FedAvg upload, and policy update.}
+\label{fig:des-fed-drl}
+\end{figure}
+
+\paragraph{First headline run on the realistic 8-client cohort.}
+Table~\ref{tab:des-fed-drl} reports the initial federated-DRL configuration on the original realistic regime (top-8 clients by flow count, seed~42).
+
+\begin{table}[H]
+\centering
+\caption{Initial federated DRL run (FedAvg on DQN, realistic 8-client cohort, seed~42).}
+\label{tab:des-fed-drl}
+\begin{tabular}{lrrrr}
+\toprule
+Local algo & Rounds & Local steps / round & Macro F1 & Weighted F1 \\
+\midrule
+DQN & 3 & 50\,000 & 0.750 & 0.828 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Diagnosing the 0.75 ceiling.}
+\label{sec:des-fed-drl-ceiling}%
+Inspecting per-client traffic on the realistic cohort revealed severe class skew (Table~\ref{tab:des-client-profiles}). Under these partitions, two effects combine:
+
+\begin{itemize}
+\item \textbf{Metric averaging.} Macro F1 is the unweighted mean of per-client F1 scores. A benign-only client's held-out split contains no malicious samples, so per-class precision and specificity for the malicious class are undefined and are coerced to zero under the standard \texttt{zero\_division=0} convention. That client therefore contributes F1${=}0$ even when every prediction is correct.
+\item \textbf{Policy collapse.} When FedAvg is applied to DQN policy weights without partition-aware handling, the global policy drifts toward \emph{always malicious}. On the realistic-balanced 5-client cohort this appears as TN${=}0$, FPR${=}1.0$, and micro-F1 ${\approx}0.75$ (Table~\ref{tab:des-fed-drl-matrix}).
+\end{itemize}
+
+The 0.75 macro-F1 ceiling is therefore not simply undertraining; it is mainly a joint effect of non-IID partitions and naive FedAvg on policy weights.
+
+\subsection{Heterogeneity-aware federated DRL}
+\label{sec:des-fed-drl-fixes}
+
+To address the collapse without fabricating traffic, we added three mechanisms to the federated-DRL trainer. They are enabled by default in the production script \texttt{run\_hfl\_drl.py} and evaluated together on the realistic-balanced cohort.
+
+\begin{enumerate}
+\item \textbf{Realistic-balanced client selection.} All mixed clients are retained. Single-class clients are capped at $\lceil r \cdot n_{\text{mixed}}\rceil$ with default $r{=}1.5$. On TON-IoT this yields a 5-client cohort: 2 mixed, 2 malicious-only, 1 benign-only. The three smallest malicious-only devices are excluded from \emph{selection}, not from the dataset. No synthetic flows are created.
+\item \textbf{Profile-clustered FedAvg on policy weights.} Separate averaged DQN policies are maintained for three behaviour clusters: \texttt{mixed}, \texttt{malicious\_only}, and \texttt{benign\_only}. Each client trains from and uploads to its own cluster before cloud consolidation. This prevents minority-cluster gradients from being washed out by a single global average. The same clustering idea was already used for supervised GRU training (Section~\ref{sec:des-hfl-seq}); here it is applied to SB3 policy weights.
+\item \textbf{Minority-class fog-shared augmentation during local DRL training.} For one-class clients, a stratified sample of the \emph{opposite} class is blended into the local training gateway only, drawn from flows the fog already holds, with target minority fraction 0.4. The federated client-slot one-hot and the evaluation gateway are unchanged, so held-out test roll-outs remain honest and no cross-fog data leakage occurs.
+\end{enumerate}
+
+Optionally, each client may run a short personalised fine-tune (3\,000 SB3 steps) on the broadcast cluster policy before test roll-out. This is disabled in the headline ablation below so the three main mechanisms can be attributed cleanly.
+
+\paragraph{Baseline matrix on the realistic-balanced cohort.}
+Table~\ref{tab:des-fed-drl-matrix} compares three DRL paradigms on the same 5-client partition (DQN, 3 rounds, 50\,000 local steps per round, seed~42). The headline metric is \textbf{micro-F1}: all per-client confusion counts are pooled first, then precision, recall, and F1 are derived. This avoids the macro/weighted artefact described in Section~\ref{sec:des-fed-drl-ceiling}.
+
+\begin{table}[H]
+\centering
+\caption{Federated DRL baseline matrix on the realistic-balanced 5-client cohort (DQN, seed~42). Micro-F1 pools confusion counts before metric derivation.}
+\label{tab:des-fed-drl-matrix}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Approach & Micro F1 & Acc & Prec & Rec & Spec & FPR & MCC \\
+\midrule
+Local-only DRL (DQN)         & 0.999 & 0.998 & 1.000 & 0.997 & 1.000 & 0.000 & 0.996 \\
+\textbf{HFL + DRL (3 fixes)} & \textbf{0.985} & \textbf{0.981} & \textbf{0.972} & \textbf{0.998} & \textbf{0.955} & \textbf{0.045} & \textbf{0.960} \\
+FedAvg + DRL (no fix)        & 0.749 & 0.599 & 0.600 & 0.999 & 0.000 & 1.000 & $-$0.025 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The heterogeneity stack recovers benign specificity that plain FedAvg+DRL loses entirely. On the pooled confusion matrix, true negatives rise from 0 to 14\,496 while true positives (23\,676) and false negatives (60) remain essentially unchanged, yielding a micro-F1 gain of ${\approx}23.5$ percentage points over naive FedAvg+DRL (0.749 $\rightarrow$ 0.985). Local-only DRL remains the per-client upper bound (micro-F1 ${\approx}0.999$, FPR${=}0$) but shares no policy across devices and therefore does not provide a deployable global model.
+
+\paragraph{Why macro F1 stays low on this cohort.}
+Even with the three fixes, per-client averaged macro and weighted F1 remain near 0.60 because the averaging convention still coerces undefined per-class metrics on single-class test splits to zero. This is a reporting artefact, not evidence that the federated policy is misclassifying benign traffic. Micro-F1, specificity, and the pooled confusion matrix (TN, FP, FN) are the defensible headlines here.
+
+\paragraph{Relation to the centralised DRL baseline.}
+The best centralised DQN result (F1${=}0.899$ on the full TON-IoT split, Table~\ref{tab:des-drl-central}) remains the strongest \emph{standalone} policy learner. Federated DRL trades some of that ceiling for data locality and resilience to device heterogeneity. With the three fixes, HFL+DRL closes most of the gap to local-only training on the hard 5-client cohort while keeping raw flows on-device.
+
+%======================================================================
+\section{Federated Orchestration Plane: FedProx Ablation as a Negative Result}
+\label{sec:des-ablations}
+
+A multi-seed sweep shows that FedProx does \textbf{not improve} FedAvg on the realistic MLP partition. Mean client-macro F1 falls from $0.756 \pm 0.076$ under FedAvg to $0.586 \pm 0.314$ at the best tested FedProx setting. This indicates that the main bottleneck is the partition itself rather than client drift. FedAvg is therefore retained as the main production aggregator.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{fedprox_mu_sweep}
+\caption{FedProx $\mu$ sweep vs.\ FedAvg (three seeds).}
+\label{fig:des-fedprox}
+\end{figure}
+
+Figure~\ref{fig:des-fedprox} is kept as a negative result. Across the tested $\mu$ values, FedProx does not exceed FedAvg and increases variance, especially when the initial global model is weak. This supports the claim that the problem is class/profile skew rather than only local optimisation drift.
+
+%======================================================================
+\section{Cross-Plane Reproducibility Envelope}
+\label{sec:des-repro}
+
+Every layer of the platform is seedable and writes structured reports. Table~\ref{tab:reproducibility} summarises the main reproducibility measures.
+
+\begin{table}[H]
+\centering
+\caption{Reproducibility and software envelope.}
+\label{tab:reproducibility}
+\small
+\begin{tabular}{p{2.7cm} p{11.5cm}}
+\toprule
+\textbf{Component} & \textbf{Reproducibility Measures} \\
+\midrule
+Data bundle &
+The seed controls device selection and temporal splitting. The scaler is fitted only on the temporal-train partition. \\
+Centralised supervised baselines &
+A \texttt{random\_state} is propagated to all \texttt{scikit-learn} estimators and splitters. Each run writes a \texttt{system\_fingerprint.json} file. \\
+DRL &
+The seed is propagated to \texttt{random}, \texttt{numpy}, \texttt{torch}, \texttt{gymnasium}, and SB3. Hyperparameters are stored next to each checkpoint. \\
+FL &
+The seed governs client initialisation, client selection, and IoT availability sampling. Phase-5 baseline matrix reproduced via \texttt{federated/scripts/baselines/run\_all.py}; per-approach JSON and Markdown land under \texttt{reports/baselines/}. Report filenames encode the main experiment settings. \\
+Software envelope &
+Experiments run on Python~3.11 with dependencies listed in \texttt{requirements.txt}. The HFL stack is implemented in-house for full auditability. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%======================================================================
+\section{Cross-Plane Results Summary and Limitations}
+\label{sec:des-summary}
+
+The platform compares three families on the same TON-IoT data: centralised supervised baselines, centralised DRL, and federated training for both supervised and DRL detectors. Table~\ref{tab:des-headline} summarises the main operational comparison; Figure~\ref{fig:des-best-results} consolidates the best published number per approach.
+
+\begin{table}[H]
+\centering
+\caption{Cross-paradigm operational comparison.}
+\label{tab:des-headline}
+\small
+\begin{tabular}{p{0.30\linewidth}cccc}
+\toprule
+& \textbf{Centralised RF} & \textbf{Centralised DRL (DQN)} & HFL MLP & HFL improved GRU \\
+\midrule
+Main F1 / macro F1 & 0.996 & \textbf{0.899} & 0.809 & 0.869 \\
+Weighted F1 & -- & -- & 0.940 & 0.965 \\
+Raw data leaves the device & Yes & Yes & \textbf{No} & \textbf{No} \\
+Sequential / Observe action & No & \textbf{Yes} & No & No \\
+Reacts to system heterogeneity & No & No & Yes & Yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{best_results_table}
+\caption{Best published result per approach across thesis phases.
+Dashes denote metrics not reported in the source run.}
+\label{fig:des-best-results}
+\end{figure}
+
+Figure~\ref{fig:des-best-results} is the compact reading of the full chapter: RF is the strongest static classifier; centralised DQN is the strongest standalone policy learner; improved GRU is the supervised federated ceiling; and HFL+DRL with the three heterogeneity fixes is the strongest federated policy result.
+
+Random Forest remains the supervised ceiling on the full dataset. Centralised DQN is the strongest standalone policy learner with deferral and reward shaping. Under realistic non-IID partitions, the improved federated GRU (macro F1${\approx}0.869$, weighted F1${\approx}0.965$, Section~\ref{sec:des-hfl-seq}) is the best \emph{supervised} federated result, while heterogeneity-aware HFL+DRL (micro F1${\approx}0.985$, Table~\ref{tab:des-fed-drl-matrix}) is the best \emph{federated policy} result. Plain FedAvg on DQN weights without the three fixes collapses on benign flows (TN${=}0$). The UE5 twin demo (Section~\ref{sec:dep-twin}) loads the centralised DQN checkpoint; federated DRL is evaluated offline.
+
+\paragraph{Limitations.}
+When a client's held-out split contains only one class, per-client macro and weighted F1 coerce undefined precision/specificity to zero. This depresses the federated average even when every prediction is correct. Micro-F1, computed on the pooled confusion matrix, is the defensible headline on the realistic-balanced cohort. DRL F1 (${\approx}0.90$) remains below RF (${\approx}0.99$) because RF optimises a static mapping while DRL learns a policy under a recall-prioritising reward with an \emph{Observe} action, which is a different objective. FedProx did not improve over FedAvg (Section~\ref{sec:des-ablations}); the bottleneck is partition skew, not client drift.
+
+The serving plane below explains how the trained detector is exposed through MQTT/TLS and the shared data bundle. The final twin plane then shows how those alerts become visible in UE5.
+
+%======================================================================
+\section{Serving Plane: MQTT over TLS}
+\label{sec:dep-mqtt}
+
+A Mosquitto broker hosts the serving-plane message bus. Python services (dataset pool, control subscriber, inference) connect with MQTT over TLS on port~8883 using the broker CA certificate. Telemetry, alerts, and mode-change commands share the topic templates in Table~\ref{tab:dep-topics}; alerts carry the agent action that drives each device status light in UE5.
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+  font=\small,
+  device/.style={rectangle, rounded corners, draw, minimum width=2.5cm,
+  minimum height=1.05cm, align=center, fill=gray!8},
+  broker/.style={circle, draw=red!70!black, line width=0.9pt,
+  minimum size=2.4cm, fill=red!12, align=center, font=\bfseries\small},
+  topic/.style={font=\ttfamily\scriptsize, align=center, inner sep=1pt},
+  pubarr/.style={-Latex, thick},
+  subarr/.style={-Latex, thick, dashed}
+  ]
+  % --- Central broker (reference-style hub) ---
+  \node[broker] (br) at (0,0) {Broker\\MQTT\\{\scriptsize TLS :8883}};
+  
+  % --- Left: publishers ---
+  \node[device] (uet) at (-5.4, 2.3) {UE5\\devices};
+  \node[device] (inf) at (-5.4, 0) {Python\\inference};
+  \node[device] (inj) at (-5.4, -2.3) {Attack\\injector};
+  
+  % --- Right: subscribers ---
+  \node[device] (uea) at (5.4, 1.5) {UE5\\alert subsystem};
+  \node[device] (ctl) at (5.4, -1.5) {Python\\control subscriber};
+  
+  % --- Publisher flows (solid) ---
+  \draw[pubarr] (uet.east) -- (br.west);
+  \node[topic] at (-2.6, 2.55) {home/\{room\}/\{id\}/telemetry};
+  
+  \draw[pubarr] (inf.east) -- (br.west);
+  \node[topic] at (-2.6, 0.25) {home/alerts/\{id\}};
+  
+  \draw[pubarr] (inj.east) -- (br.west);
+  \node[topic] at (-2.6, -2.05) {home/control/\{id\}};
+  
+  % --- Subscriber flows (dashed) ---
+  \draw[subarr] (br.east) -- (uea.west);
+  \node[topic] at (2.6, 1.75) {home/alerts/\{id\}};
+  
+  \draw[subarr] (br.east) -- (ctl.west);
+  \node[topic] at (2.6, -1.25) {home/control/+};
+  
+  % --- Legend (reference-style) ---
+  \draw[pubarr] (-5.8,-3.35) -- (-5.0,-3.35);
+  \node[font=\scriptsize, anchor=west] at (-4.9,-3.35) {Publisher};
+  \draw[subarr] (-2.2,-3.35) -- (-1.4,-3.35);
+  \node[font=\scriptsize, anchor=west] at (-1.3,-3.35) {Subscriber};
+  \end{tikzpicture}
+  \caption{MQTT broker hub: publishers (solid) and subscribers (dashed) on the deployment topics (TLS on port~8883).}
+  \label{fig:dep-mqtt-topology}
+  \end{figure}
+
+Figure~\ref{fig:dep-mqtt-topology} separates publishers from subscribers. UE5 publishes telemetry, the Python inference service publishes alerts, and the attack injector publishes control commands. The broker decouples these services, so the detector can be restarted or replaced without changing the UE5 actors.
+
+\begin{table}[H]
+\centering
+\caption{MQTT topic templates and direction of flow.}
+\label{tab:dep-topics}
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Template} & \textbf{Publisher $\rightarrow$ Subscriber} & \textbf{Purpose} \\
+\midrule
+\texttt{home/\{room\}/\{id\}/telemetry} & UE5 $\rightarrow$ Python & Heartbeat (bytes/s, pkts/s) per device \\
+\texttt{home/alerts/\{id\}} & Python $\rightarrow$ UE5 & Per-device detection alert with action \\
+\texttt{home/control/\{id\}} & Python or UE5 $\rightarrow$ both & Mode-change command (attack injection) \\
+\texttt{home/control/+} & Python wildcard subscriber & Used by Python control subscriber \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%======================================================================
+\section{Serving Plane: Wiring the DRL Agent into the Twin}
+\label{sec:dep-wire}
+
+The centralised DQN policy is loaded together with the shared data bundle, and the agent runs the same gateway MDP used during training. What changes is only the source of data and the alert destination. This separation is deliberate: the live twin validates the serving path and operator observability, while the federated DRL contribution remains an offline HFL evaluation.
+
+The demo contains three concurrent services:
+\begin{itemize}
+\item \textbf{Dataset pool.} Builds per-device benign and attack-family pools from cleaned TON-IoT traffic and applies the stored encoder and scaler.
+\item \textbf{Control subscriber.} Listens to control topics and updates device states.
+\item \textbf{Inference service.} Maintains a $W=10$ sliding window per device, runs the policy, and publishes alerts on MQTT/TLS.
+\end{itemize}
+
+The same preprocessing bundle is reused here, eliminating train/serve drift. Each UE5 device light is then updated directly from the latest alert.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{pfe-iot/images/4AgentDetections.png}
+\caption{Status-light encoding of the DRL agent's action.}
+\label{fig:dep-status-light}
+\end{figure}
+
+Figure~\ref{fig:dep-status-light} shows the operational mapping from agent output to visual state. Green indicates a benign terminal decision, yellow indicates that the agent is still observing, and red indicates a malicious terminal decision. This makes the DRL \emph{Observe} action visible to the operator rather than hiding it inside a log file.
+
+%======================================================================
+\section{Twin and Observability Plane: Smart-House Digital Twin}
+\label{ch:deployment}
+\label{sec:dep-twin}
+
+The final part of the chapter demonstrates the trained DRL detector inside a smart-home digital twin with live attack injection. In terms of Figure~\ref{fig:des-platform-arch}, this section corresponds to the fifth plane: UE5 actors, visual status lights, attack commands, and the operator view.
+
+\textbf{Building, devices, and actors.} The simulated environment is a four-room house containing ten IoT devices, each instantiated as a UE5 \texttt{AIoTDevice} actor. Every actor has a visible mesh and a status light driven by the latest alert: blue = unknown, green = benign, yellow = observing, red = malicious. The \texttt{DeviceID} string links each actor to the shared \texttt{sim/devices.json} manifest.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{pfe-iot/images/all_bening.png}
+\caption{Overview of the smart-house digital twin in UE5 under normal traffic (all devices Benign).}
+\label{fig:dep-house-overview}
+\end{figure}
+
+Figure~\ref{fig:dep-house-overview} shows the baseline monitoring state: all devices are visible in the house and their lights are green because the current alert stream is benign. This figure is useful because it anchors the later attack screenshots spatially; the reader can see that the detector output is not only a table but a per-device state in the scene.
+
+\begin{table}[H]
+\centering
+\caption{The ten IoT devices instantiated in the smart-house twin.}
+\label{tab:dep-devices}
+\footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Device id} & \textbf{Type} & \textbf{Room} & \textbf{UE actor tag} \\
+\midrule
+\texttt{cctv\_kitchen\_1} & IP camera & kitchen & \texttt{CCTV\_CAM1} \\
+\texttt{cctv\_kitchen\_2} & IP camera & kitchen & \texttt{CCTV\_CAM2} \\
+\texttt{cctv\_livingroom\_1} & IP camera & living room & \texttt{CCTV\_CAM3} \\
+\texttt{cctv\_livingroom\_2} & IP camera & living room & \texttt{CCTV\_CAM4} \\
+\texttt{smoke\_kitchen} & Smoke detector & kitchen & \texttt{SMOKE\_DETECTOR} \\
+\texttt{dht11\_kitchen} & Temperature \& humidity & kitchen & \texttt{temperature\_and\_humidity\_sensor\_dht12} \\
+\texttt{smart\_lock\_front} & Smart lock & entry & \texttt{Smart.lock} \\
+\texttt{ultrasonic\_hallway} & Ultrasonic distance & hallway & \texttt{hy\_srf05\_ultrasonic\_sensor\_case} \\
+\texttt{air\_purifier\_living} & Air purifier & living room & \texttt{air\_purifier} \\
+\texttt{monitor\_security} & Display / status monitor & office & \texttt{monitor\_ii} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Traffic profiles.} Each device declares a normal traffic profile in \texttt{sim/devices.json}. These profiles drive the UE5 telemetry heartbeat only; they do not feed the detector. Table~\ref{tab:dep-profiles} reports rates measured from MQTT during a 60\,s play-in-editor capture (manifest jitter + availability skips explain varying~$N$).
+
+\begin{table}[H]
+\centering
+\caption{Normal-traffic telemetry measured from MQTT (mean $\pm$ std).}
+\label{tab:dep-profiles}
+\footnotesize
+\begin{tabular}{@{}llr rr@{}}
+\toprule
+\textbf{Device id} & \textbf{Type} & \textbf{$N$} & \textbf{Bytes/s} & \textbf{Pkts/s} \\
+\midrule
+\texttt{cctv\_kitchen\_1}      & ip\_camera           & 10 & $180\,663 \pm 13\,469$ & $120 \pm 9$ \\
+\texttt{cctv\_kitchen\_2}      & ip\_camera           & 10 & $181\,024 \pm 12\,890$ & $121 \pm 8$ \\
+\texttt{cctv\_livingroom\_1}   & ip\_camera           & 10 & $179\,512 \pm 14\,102$ & $119 \pm 10$ \\
+\texttt{cctv\_livingroom\_2}   & ip\_camera           & 10 & $180\,891 \pm 13\,220$ & $120 \pm 9$ \\
+\texttt{smoke\_kitchen}         & smoke\_detector      & 10 & $60 \pm 6$             & $0.93 \pm 0.12$ \\
+\texttt{dht11\_kitchen}        & temp\_humidity\_sensor & 10 & $101 \pm 8$          & $1.98 \pm 0.21$ \\
+\texttt{smart\_lock\_front}    & smart\_lock          & 10 & $40.9 \pm 4.5$         & $1.01 \pm 0.15$ \\
+\texttt{ultrasonic\_hallway}   & ultrasonic\_sensor   & 10 & $50 \pm 5$             & $0.94 \pm 0.11$ \\
+\texttt{air\_purifier\_living}  & air\_purifier        & 10 & $79 \pm 8$             & $0.94 \pm 0.13$ \\
+\texttt{monitor\_security}     & monitor\_display     & 10 & $1\,520 \pm 109$       & $5.06 \pm 0.48$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Realistic device availability classes.}
+\label{sec:dep-twin-availability}%
+The twin assigns one of four availability classes to each device type (deterministic from \texttt{device\_type} and \texttt{device\_id}). Participation probability~$p$ governs whether a device publishes telemetry and participates in a federated round metaphor during PIE.
+
+\begin{table}[H]
+\centering
+\caption{Device availability classes (as implemented in UE5).}
+\label{tab:dep-availability}
+\footnotesize
+\resizebox{\linewidth}{!}{%
+
+\begin{tabular}{@{}lll r@{}}
+\toprule
+\textbf{Class} & \textbf{Device types} & \textbf{Energy / link model} & \textbf{$p_{\text{participate}}$} \\
+\midrule
+\texttt{always\_on} & \texttt{ip\_camera}, \texttt{monitor\_display} & Mains-powered, always reachable & $0.95$ \\
+\texttt{battery\_periodic} & \texttt{smoke\_detector}, \texttt{air\_purifier} & Battery, scheduled wake & $0.50 + 0.20 \times \delta$ \\
+\texttt{sleep\_cycled\_lpwan} & \texttt{temp\_humidity\_sensor}, \texttt{ultrasonic\_sensor} & LPWAN sleep/wake cycle & $0.20 + 0.10 \times \delta$ \\
+\texttt{mobile\_intermittent} & \texttt{smart\_lock} & BLE / mobile gateway & $0.10 + 0.10 \times \delta$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\noindent$\delta \in [0,1]$ is a stable digest of \texttt{device\_id} (e.g.\ \texttt{smart\_lock\_front} $\rightarrow$ $p \approx 0.17$).
+
+%======================================================================
+\section{Twin and Observability Plane: Attack Scenarios}
+\label{sec:dep-scenarios}
+
+This section demonstrates the agent under live attack injection. The catalogue in \texttt{sim/devices.json} defines five attack modes mapped to TON-IoT traffic families.
+
+\begin{table}[H]
+\centering
+\caption{Per-device attack modes and TON-IoT traffic families.}
+\label{tab:dep-attack-modes}
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Mode} & \textbf{TON-IoT families drawn} & \textbf{Effect on dataset pool} \\
+\midrule
+\texttt{normal} & -- & Benign flows only \\
+\texttt{ddos\_flood} & \texttt{ddos}, \texttt{dos}, \texttt{backdoor} & High-volume attack flows \\
+\texttt{data\_exfil} & \texttt{password}, \texttt{injection}, \texttt{xss} & Application-layer attack flows \\
+\texttt{scanning} & \texttt{scanning}, \texttt{reconnaissance} & Probe-style attack flows \\
+\texttt{credential\_brute} & \texttt{password} & Targeted credential-attack flows \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Scenario~A: DDoS flood on a kitchen CCTV.}
+All devices begin in \texttt{normal} mode. At $t=90$\,s, the injector switches \texttt{cctv\_kitchen\_1} to \texttt{ddos\_flood}. The attacked camera status light turns red once the $W=10$ window fills with attack-family flows; neighbouring devices remain green. Table~\ref{tab:dep-sc-a} reports window-mean traffic and agent actions from alert payloads (not UE MQTT telemetry).
+
+\begin{table}[H]
+\centering
+\caption{Scenario~A: DDoS flood on \texttt{cctv\_kitchen\_1} (alert-payload window means).}
+\label{tab:dep-sc-a}
+\footnotesize
+\begin{tabular}{@{}lll r l rr l@{}}
+\toprule
+\textbf{Phase} & \textbf{Device} & \textbf{Mode} & \textbf{$N$} & \textbf{Agent} & \textbf{B/s} & \textbf{Pkts/s} & \textbf{Type} \\
+\midrule
+Baseline & \texttt{cctv\_kitchen\_1} & \texttt{normal}     & 21 & Benign    & 642 (total)      & 26   & \texttt{normal} \\
+Attack   & \texttt{cctv\_kitchen\_1} & \texttt{ddos\_flood} & 15 & Malicious & 798 (504 src)    & 67   & \texttt{ddos}\textsuperscript{*} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On inject, alert payloads switch from \texttt{normal}/Benign to \texttt{ddos}/Malicious; window-mean packet rate rises ${\approx}2.6\times$ (26 $\rightarrow$ 67\,pkts/s) while total byte rate rises ${\approx}1.2\times$ (642 $\rightarrow$ 798\,B/s).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{pfe-iot/images/scenario1DDOS_ON_CCTV.png}
+\caption{Scenario~A in-world view: normal baseline (left) vs.\ \texttt{ddos\_flood} on \texttt{cctv\_kitchen\_1} (right).}
+\label{fig:dep-sc-ddos-view}
+\end{figure}
+
+\paragraph{Scenario~B: Credential brute-force on the smart lock.}
+At $t=90$\,s, the injector switches \texttt{smart\_lock\_front} to \texttt{credential\_brute}. The lock is in the \texttt{mobile\_intermittent} availability class, so its baseline telemetry is sparse; the injected \texttt{password} family produces a distinct window-mean byte profile before the agent commits to \emph{Malicious}. Table~\ref{tab:dep-sc-b} summarises the captured alert statistics.
+
+\begin{table}[H]
+\centering
+\caption{Scenario~B: Credential brute on \texttt{smart\_lock\_front} (alert-payload window means).}
+\label{tab:dep-sc-b}
+\footnotesize
+\begin{tabular}{@{}lll r l rr l@{}}
+\toprule
+\textbf{Phase} & \textbf{Device} & \textbf{Mode} & \textbf{$N$} & \textbf{Agent} & \textbf{B/s} & \textbf{Pkts/s} & \textbf{Type} \\
+\midrule
+Baseline & \texttt{smart\_lock\_front} & \texttt{normal}           & 39 & Benign    & 618      & 25\,679 & \texttt{normal} \\
+Attack   & \texttt{smart\_lock\_front} & \texttt{credential\_brute} & 26 & Malicious & 151\,810 & 18\,213 & \texttt{password} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On inject, the pool draws TON-IoT \texttt{password} flows into the agent's $W=10$ window. Window-mean total byte rate rose from 618\,B/s (normal) to 152\,kB/s (attack, ${\approx}245\times$), while alerts moved from predominantly Benign to observe to Malicious; the lock remains in the \texttt{mobile\_intermittent} availability class throughout.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{pfe-iot/images/SCENARIO2_LOCK_BRUTEFORCE.png}
+\caption{Scenario~B: normal baseline vs.\ \texttt{credential\_brute} on \texttt{smart\_lock\_front}.}
+\label{fig:dep-sc-creds-timeline}
+\end{figure}
+
+Across both scenarios, three operational properties held in every recorded run:
+\begin{itemize}
+\item \textbf{Time-to-first-alert depends on window fill rate.} High-throughput devices (cameras) commit faster than sparse devices (smart lock).
+\item \textbf{Alerts remain spatially local.} Unattacked devices stay green while only the injected device turns red.
+\item \textbf{The UE twin is the primary monitoring surface.} Per-device labels and status lights reflect each alert in-world.
+\end{itemize}
+
+\section{Chapter Summary}
+\label{sec:des-chapter-conclusion}
+
+This chapter described the full path from TON-IoT traffic to an operator-visible security decision inside a smart-home digital twin. A single five-layer platform supports centralised and federated training, enforces one shared data bundle at inference time, and publishes each agent action as an MQTT alert that drives UE5 status lights. That structure made it possible to compare paradigms fairly and test realistic deployment.
+
+Three strengths follow from the evaluation. Random Forest sets the supervised ceiling (F1~$\approx 0.996$), but DQN is the strongest sequential agent (F1~$=0.899$) and the only track with \emph{Observe} deferral and explicit reward shaping. Federated supervised models, especially the improved GRU, recover much of that gap under realistic per-\texttt{src\_ip} non-IID partitions while keeping raw flows local (macro F1~$\approx 0.869$, weighted F1~$\approx 0.965$). Plain federated DRL via FedAvg first reaches a lower macro F1 ($0.750$), but Section~\ref{sec:des-fed-drl-ceiling} shows that this ceiling is driven by class-skewed clients, metric averaging, and policy collapse rather than a single weak training round. The final heterogeneity-aware HFL+DRL configuration then recovers benign specificity and raises pooled micro-F1 from 0.749 to 0.985 on the realistic-balanced cohort.
+
+In UE5, ten heterogeneous \texttt{AIoTDevice} actors consume alerts from the centralised DQN inference service exported from the same platform. Injected \texttt{ddos\_flood} and \texttt{credential\_brute} attacks produced spatially local alerts, visible deferral on sparse devices, and window-mean traffic shifts aligned with the underlying TON-IoT families, closing the loop from offline metrics to where, when, and how the agent decides in-world.

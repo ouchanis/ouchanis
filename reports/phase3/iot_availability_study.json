@@ -1,0 +1,84 @@
+{
+  "config": {
+    "seeds": [
+      42
+    ],
+    "rounds": 1,
+    "min_active_clients": 1,
+    "skip_pure_bernoulli": true,
+    "device": "cpu",
+    "hfl_kwargs": {
+      "min_flows": 300,
+      "n_fogs": 1,
+      "max_clients": 8,
+      "local_epochs": 2,
+      "learning_rate": 0.0001,
+      "batch_size": 128,
+      "min_pos": 50,
+      "min_neg": 50,
+      "semi_min_pos": 10,
+      "semi_min_neg": 10,
+      "aggregator": "fedavg",
+      "prox_mu": 0.0
+    }
+  },
+  "n_runs": 2,
+  "n_ok": 2,
+  "n_failed": 0,
+  "aggregated": [
+    {
+      "condition": "full_participation",
+      "n_seeds": 1,
+      "macro_f1_mean": 0.810227743158061,
+      "macro_f1_std": 0.0,
+      "weighted_f1_mean": 0.9403776971216434,
+      "weighted_f1_std": 0.0,
+      "min_active_clients": 1,
+      "availability_profile": "none"
+    },
+    {
+      "condition": "iot_floor_k1",
+      "n_seeds": 1,
+      "macro_f1_mean": 0.022506572075734546,
+      "macro_f1_std": 0.0,
+      "weighted_f1_mean": 0.012319186770246524,
+      "weighted_f1_std": 0.0,
+      "min_active_clients": 1,
+      "availability_profile": "iot_realistic"
+    }
+  ],
+  "runs": [
+    {
+      "ok": true,
+      "condition": "full_participation",
+      "seed": 42,
+      "availability_profile": "none",
+      "min_active_clients": 1,
+      "rounds": 1,
+      "aggregator": "fedavg",
+      "prox_mu": 0.0,
+      "macro_acc": 0.7896517085927829,
+      "macro_f1": 0.810227743158061,
+      "weighted_acc": 0.9317719840919134,
+      "weighted_f1": 0.9403776971216434,
+      "elapsed_s": 2.6620171070098877,
+      "report_path": "C:\\Users\\bouch\\Documents\\personal-github\\SEC_DT_MALWARE_DETECTION\\federated\\reports\\training_loop_realistic_seed42_r1.json"
+    },
+    {
+      "ok": true,
+      "condition": "iot_floor_k1",
+      "seed": 42,
+      "availability_profile": "iot_realistic",
+      "min_active_clients": 1,
+      "rounds": 1,
+      "aggregator": "fedavg",
+      "prox_mu": 0.0,
+      "macro_acc": 0.22155676912304062,
+      "macro_f1": 0.022506572075734546,
+      "weighted_acc": 0.07423773751657092,
+      "weighted_f1": 0.012319186770246524,
+      "elapsed_s": 0.597639799118042,
+      "report_path": "C:\\Users\\bouch\\Documents\\personal-github\\SEC_DT_MALWARE_DETECTION\\federated\\reports\\training_loop_realistic_avail_iot_seed42_r1_k1.json"
+    }
+  ]
+}

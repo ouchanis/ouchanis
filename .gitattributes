@@ -1,0 +1,3 @@
+# Windows batch files must keep CRLF line endings (cmd.exe can miss
+# labels in LF-only files); -text stops git from converting them.
+*.bat -text

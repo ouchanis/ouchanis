@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+.venv/
+venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Environment & secrets
+.env
+*.local
+
+# Optional: large regenerated artifacts (uncomment if you do not commit models)
+# model/*.joblib
+# model/*.pkl
+# reports/*.json
+
+# VM runner campaigns (results are copied to OneDrive; commit with --git)
+vm_runs/

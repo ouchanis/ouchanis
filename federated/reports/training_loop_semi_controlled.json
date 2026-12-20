@@ -1,0 +1,304 @@
+{
+  "n_rows_dataset": 95864,
+  "n_selected_clients": 2,
+  "selected_client_ids": [
+    "192.168.1.193",
+    "192.168.1.30"
+  ],
+  "selected_client_profiles": {
+    "192.168.1.193": {
+      "total": 3926,
+      "pos_count": 2011,
+      "neg_count": 1915,
+      "profile": "mixed"
+    },
+    "192.168.1.30": {
+      "total": 32931,
+      "pos_count": 32886,
+      "neg_count": 45,
+      "profile": "mixed"
+    }
+  },
+  "n_fogs": 1,
+  "fog_assignment": {
+    "0": [
+      "192.168.1.193",
+      "192.168.1.30"
+    ]
+  },
+  "rounds": 5,
+  "global_feature_dim": 14,
+  "round_logs": [
+    {
+      "round_idx": 1,
+      "n_clients": 2,
+      "client_metrics": [
+        {
+          "client_id": "192.168.1.193",
+          "n_train_samples": 2748,
+          "n_val_samples": 589,
+          "train_loss_last_epoch": 0.4588951685211875,
+          "val_loss": 0.7719744920730591,
+          "val_accuracy": 0.0,
+          "val_f1": 0.0
+        },
+        {
+          "client_id": "192.168.1.30",
+          "n_train_samples": 23051,
+          "n_val_samples": 4940,
+          "train_loss_last_epoch": 0.002636538918814442,
+          "val_loss": 0.0013590892508196144,
+          "val_accuracy": 0.01700404858299595,
+          "val_f1": 0.03343949044585987
+        }
+      ],
+      "fog_logs": [
+        {
+          "fog_id": 0,
+          "client_ids": [
+            "192.168.1.193",
+            "192.168.1.30"
+          ],
+          "n_train_samples": 204
+        }
+      ]
+    },
+    {
+      "round_idx": 2,
+      "n_clients": 2,
+      "client_metrics": [
+        {
+          "client_id": "192.168.1.193",
+          "n_train_samples": 2748,
+          "n_val_samples": 589,
+          "train_loss_last_epoch": 0.4673066342418844,
+          "val_loss": 0.691010344028473,
+          "val_accuracy": 0.9252971137521222,
+          "val_f1": 0.0
+        },
+        {
+          "client_id": "192.168.1.30",
+          "n_train_samples": 23051,
+          "n_val_samples": 4940,
+          "train_loss_last_epoch": 0.002597573073709497,
+          "val_loss": 0.0013237810836961637,
+          "val_accuracy": 1.0,
+          "val_f1": 1.0
+        }
+      ],
+      "fog_logs": [
+        {
+          "fog_id": 0,
+          "client_ids": [
+            "192.168.1.193",
+            "192.168.1.30"
+          ],
+          "n_train_samples": 204
+        }
+      ]
+    },
+    {
+      "round_idx": 3,
+      "n_clients": 2,
+      "client_metrics": [
+        {
+          "client_id": "192.168.1.193",
+          "n_train_samples": 2748,
+          "n_val_samples": 589,
+          "train_loss_last_epoch": 0.4835055795582858,
+          "val_loss": 0.6905903220176697,
+          "val_accuracy": 0.9252971137521222,
+          "val_f1": 0.0
+        },
+        {
+          "client_id": "192.168.1.30",
+          "n_train_samples": 23051,
+          "n_val_samples": 4940,
+          "train_loss_last_epoch": 0.0025279952987555146,
+          "val_loss": 0.0013283443284961276,
+          "val_accuracy": 0.962753036437247,
+          "val_f1": 0.981023102310231
+        }
+      ],
+      "fog_logs": [
+        {
+          "fog_id": 0,
+          "client_ids": [
+            "192.168.1.193",
+            "192.168.1.30"
+          ],
+          "n_train_samples": 204
+        }
+      ]
+    },
+    {
+      "round_idx": 4,
+      "n_clients": 2,
+      "client_metrics": [
+        {
+          "client_id": "192.168.1.193",
+          "n_train_samples": 2748,
+          "n_val_samples": 589,
+          "train_loss_last_epoch": 0.5117431310090151,
+          "val_loss": 0.6918986439704895,
+          "val_accuracy": 0.9252971137521222,
+          "val_f1": 0.0
+        },
+        {
+          "client_id": "192.168.1.30",
+          "n_train_samples": 23051,
+          "n_val_samples": 4940,
+          "train_loss_last_epoch": 0.002448019789639881,
+          "val_loss": 0.001326501282911079,
+          "val_accuracy": 0.9617408906882591,
+          "val_f1": 0.9804973686926014
+        }
+      ],
+      "fog_logs": [
+        {
+          "fog_id": 0,
+          "client_ids": [
+            "192.168.1.193",
+            "192.168.1.30"
+          ],
+          "n_train_samples": 204
+        }
+      ]
+    },
+    {
+      "round_idx": 5,
+      "n_clients": 2,
+      "client_metrics": [
+        {
+          "client_id": "192.168.1.193",
+          "n_train_samples": 2748,
+          "n_val_samples": 589,
+          "train_loss_last_epoch": 0.5699188180945136,
+          "val_loss": 0.694918942451477,
+          "val_accuracy": 0.9252971137521222,
+          "val_f1": 0.0
+        },
+        {
+          "client_id": "192.168.1.30",
+          "n_train_samples": 23051,
+          "n_val_samples": 4940,
+          "train_loss_last_epoch": 0.002389424528414641,
+          "val_loss": 0.0013329370084624642,
+          "val_accuracy": 0.9433198380566802,
+          "val_f1": 0.9708333333333333
+        }
+      ],
+      "fog_logs": [
+        {
+          "fog_id": 0,
+          "client_ids": [
+            "192.168.1.193",
+            "192.168.1.30"
+          ],
+          "n_train_samples": 204
+        }
+      ]
+    }
+  ],
+  "final_global_test_metrics": [
+    {
+      "client_id": "192.168.1.193",
+      "n_test_samples": 589,
+      "test_accuracy": 0.9507640067911715,
+      "test_precision": 0.8657407407407407,
+      "test_recall": 1.0,
+      "test_f1": 0.9280397022332506,
+      "test_pos_count": 187,
+      "pred_pos_count": 216
+    },
+    {
+      "client_id": "192.168.1.30",
+      "n_test_samples": 4940,
+      "test_accuracy": 0.8961538461538462,
+      "test_precision": 1.0,
+      "test_recall": 0.8961538461538462,
+      "test_f1": 0.9452332657200812,
+      "test_pos_count": 4940,
+      "pred_pos_count": 4427
+    }
+  ],
+  "final_global_test_summary": {
+    "macro_test_accuracy": 0.9234589264725088,
+    "macro_test_f1": 0.9366364839766659,
+    "weighted_test_accuracy": 0.9019714234038705,
+    "weighted_test_f1": 0.9434016489912436
+  },
+  "experiment_mode": "semi_controlled",
+  "min_pos_threshold": 50,
+  "min_neg_threshold": 50,
+  "semi_min_pos_threshold": 10,
+  "semi_min_neg_threshold": 10,
+  "costs": {
+    "wall_time_seconds": {
+      "load_clean_csv": 0.26203939999868453,
+      "partition_by_src_ip": 0.028383599999870057,
+      "assign_clients_to_fogs": 0.00015619999976479448,
+      "round_1_client_training": 1.0741348000010476,
+      "round_1_fog_aggregation": 0.00027149999914399814,
+      "round_1_cloud_aggregation": 0.00012480000077630393,
+      "round_2_client_training": 1.0441346999996313,
+      "round_2_fog_aggregation": 0.00026369999977760017,
+      "round_2_cloud_aggregation": 0.00013170000056561548,
+      "round_3_client_training": 0.9704919000014343,
+      "round_3_fog_aggregation": 0.00026679999973566737,
+      "round_3_cloud_aggregation": 0.0001314999990427168,
+      "round_4_client_training": 0.9759165999985271,
+      "round_4_fog_aggregation": 0.000267100000201026,
+      "round_4_cloud_aggregation": 0.00013559999933931977,
+      "round_5_client_training": 0.9737273999999161,
+      "round_5_fog_aggregation": 0.00026360000083514024,
+      "round_5_cloud_aggregation": 0.00013240000043879263,
+      "final_global_test_evaluation": 0.013376500000958913
+    },
+    "payload_bytes_pickle_estimate": {
+      "round_1_all_client_state_dicts": 28305,
+      "round_1_fog_updates_to_cloud": 14209,
+      "round_1_global_broadcast": 14206,
+      "round_2_all_client_state_dicts": 28305,
+      "round_2_fog_updates_to_cloud": 14209,
+      "round_2_global_broadcast": 14206,
+      "round_3_all_client_state_dicts": 28305,
+      "round_3_fog_updates_to_cloud": 14209,
+      "round_3_global_broadcast": 14206,
+      "round_4_all_client_state_dicts": 28305,
+      "round_4_fog_updates_to_cloud": 14209,
+      "round_4_global_broadcast": 14206,
+      "round_5_all_client_state_dicts": 28305,
+      "round_5_fog_updates_to_cloud": 14209,
+      "round_5_global_broadcast": 14206
+    },
+    "process_rss_mb_end": 441.58,
+    "extras": {
+      "load_clean_csv_rss_delta_mb": 18.6719,
+      "partition_by_src_ip_rss_delta_mb": 16.8984,
+      "assign_clients_to_fogs_rss_delta_mb": 0.0,
+      "round_1_client_training_rss_delta_mb": 2.957,
+      "round_1_fog_aggregation_rss_delta_mb": 0.0039,
+      "round_1_cloud_aggregation_rss_delta_mb": 0.0,
+      "round_2_client_training_rss_delta_mb": 0.957,
+      "round_2_fog_aggregation_rss_delta_mb": 0.0,
+      "round_2_cloud_aggregation_rss_delta_mb": 0.0,
+      "round_3_client_training_rss_delta_mb": -0.8789,
+      "round_3_fog_aggregation_rss_delta_mb": 0.0,
+      "round_3_cloud_aggregation_rss_delta_mb": 0.0,
+      "round_4_client_training_rss_delta_mb": 1.3945,
+      "round_4_fog_aggregation_rss_delta_mb": 0.0,
+      "round_4_cloud_aggregation_rss_delta_mb": 0.0,
+      "round_5_client_training_rss_delta_mb": -0.3945,
+      "round_5_fog_aggregation_rss_delta_mb": 0.0,
+      "round_5_cloud_aggregation_rss_delta_mb": 0.0,
+      "final_global_test_evaluation_rss_delta_mb": 1.2109,
+      "total_wall_seconds_all_phases": 5.34435,
+      "n_selected_clients": 2,
+      "n_fogs": 1,
+      "rounds": 5,
+      "global_feature_dim": 14
+    },
+    "psutil_available": true
+  }
+}

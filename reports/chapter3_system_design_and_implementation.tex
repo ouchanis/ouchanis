@@ -1,0 +1,687 @@
+% Chapter 3 -- System design and implementation
+% Master document prerequisites (example):
+%   \usepackage{graphicx,float,booktabs,amsmath,hyperref,listings,xcolor}
+%   \usepackage{tikz}
+%   \usetikzlibrary{arrows.meta,positioning,shapes,shapes.geometric,fit,calc,backgrounds,decorations.pathreplacing}
+%   \graphicspath{{reports/figures/}}
+
+\chapter{System Design and Implementation}
+\label{chap:implementation}
+
+This chapter describes the engineering of the malware-detection platform that
+underpins the experimental study. We focus on three design questions:
+(i)~how the client--fog--cloud hierarchy is realized in practice and what each
+layer is responsible for; (ii)~how the same TON-IoT traffic is consumed,
+partitioned, and split so that supervised, sequential reinforcement-learning,
+and federated experiments remain comparable; and (iii)~how reproducibility,
+partial participation, and federated reinforcement learning are handled in
+code. The goal is not to repeat formal definitions, but to make the
+experimental setup of the next chapter auditable.
+
+%======================================================================
+\section{Overall architecture}
+\label{sec:impl-architecture}
+
+The platform follows a three-tier hierarchical federated learning (HFL)
+topology, illustrated in Figure~\ref{fig:hfl-arch}. IoT devices act as
+\emph{clients}, each holding its own labelled traffic. A \emph{fog} node
+mediates between the clients and the back-end, and a \emph{cloud} node hosts
+the global model. In the federated tracks, no raw flow leaves a client: only
+model parameters are exchanged.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    font=\small,
+    every node/.style={align=center},
+    cloud/.style={cylinder, shape border rotate=90, draw, fill=blue!10,
+                  minimum width=2.4cm, minimum height=1.0cm},
+    fog/.style={rectangle, rounded corners, draw, fill=orange!15,
+                minimum width=2.4cm, minimum height=0.8cm},
+    client/.style={rectangle, draw, fill=green!10,
+                   minimum width=1.5cm, minimum height=0.7cm},
+    arrow/.style={-Latex, thick},
+    dashedarrow/.style={-Latex, thick, dashed}
+  ]
+    \node[cloud] (cloud) {Cloud server\\ global model $\mathbf{w}_t$};
+    \node[fog, below=1.0cm of cloud] (fog) {Fog node\\ local aggregator};
+
+    \node[client, below left=1.2cm and 1.6cm of fog] (c1) {IoT client 1\\ \scriptsize src\_ip $A$};
+    \node[client, below=1.2cm of fog]                  (c2) {IoT client 2\\ \scriptsize src\_ip $B$};
+    \node[client, below right=1.2cm and 1.6cm of fog] (c3) {IoT client $K$\\ \scriptsize src\_ip $Z$};
+
+    \draw[arrow] (cloud) -- node[right]{\scriptsize broadcast $\mathbf{w}_t$} (fog);
+    \draw[arrow] (fog) -- (c1);
+    \draw[arrow] (fog) -- (c2);
+    \draw[arrow] (fog) -- (c3);
+    \draw[dashedarrow] (c1) to[bend left=15] node[left]{\scriptsize $\mathbf{w}_t^{(1)}$} (fog);
+    \draw[dashedarrow] (c2) -- node[right]{\scriptsize $\mathbf{w}_t^{(2)}$} (fog);
+    \draw[dashedarrow] (c3) to[bend right=15] node[right]{\scriptsize $\mathbf{w}_t^{(K)}$} (fog);
+    \draw[dashedarrow] (fog) to[bend right=30] node[left]{\scriptsize aggregated update} (cloud);
+
+    \node[draw=none, right=0.4cm of cloud, text width=4cm, font=\scriptsize]
+      {\textit{Solid arrows}: global broadcast.\\
+       \textit{Dashed arrows}: local-update upload.};
+  \end{tikzpicture}
+  \caption{Hierarchical FL topology used in this work: one cloud, one fog,
+  and $K$ IoT clients. Each client holds its own data; only model parameters
+  cross layers.}
+  \label{fig:hfl-arch}
+\end{figure}
+
+\paragraph{One federated round.}
+Figure~\ref{fig:hfl-round} shows the per-round protocol used by the
+orchestrator. At round $t$:
+\begin{enumerate}
+  \item the cloud broadcasts $\mathbf{w}_t$ down to the fog and then to clients;
+  \item each \emph{active} client $k$ trains locally on its private split and
+        returns $\mathbf{w}_t^{(k)}$;
+  \item the fog averages active client updates;
+  \item the cloud aggregates fog updates into $\mathbf{w}_{t+1}$.
+\end{enumerate}
+The same skeleton is reused for supervised models and for federated DRL agents:
+only the local trainer changes.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small, node distance=0.55cm,
+    step/.style={rectangle, rounded corners, draw, minimum width=2.4cm,
+                 minimum height=0.7cm, fill=gray!10},
+    arrow/.style={-Latex, thick}]
+    \node[step] (s1) {Broadcast $\mathbf{w}_t$};
+    \node[step, right=of s1] (s2) {Local training\\ on active clients};
+    \node[step, right=of s2] (s3) {Fog aggregation\\ over active set};
+    \node[step, right=of s3] (s4) {Cloud aggregation\\ $\rightarrow\mathbf{w}_{t+1}$};
+
+    \draw[arrow] (s1) -- (s2);
+    \draw[arrow] (s2) -- (s3);
+    \draw[arrow] (s3) -- (s4);
+    \draw[arrow] (s4.south) -- ++(0,-0.6) -| node[pos=0.25, below]{\scriptsize next round}(s1.south);
+  \end{tikzpicture}
+  \caption{Federated round as implemented: broadcast, local update, fog
+  aggregation, cloud aggregation, then next round.}
+  \label{fig:hfl-round}
+\end{figure}
+
+\paragraph{Communication footprint.}
+Because only model parameters are exchanged, communication cost is bounded by
+$|\mathbf{w}|$ rather than by traffic volume. For the realistic MLP regime
+(eight clients, five rounds), orchestration logs report roughly
+\textbf{142~KB per round} and \textbf{$\approx$710~KB} over the whole training
+run, including the global broadcast.
+
+%======================================================================
+\section{Data, features, and per-device splitting}
+\label{sec:impl-data}
+
+\subsection{Dataset and client construction}
+
+We use cleaned TON-IoT network traffic as the single shared dataset. Each flow
+is labelled binary (benign / malicious). For the supervised tabular models,
+the feature extractor keeps the shared numeric columns and removes identifiers
+and attack-type fields, leaving fourteen numeric features. The federated
+setting takes the natural client granularity of an IoT deployment:
+\textbf{one client per source IP address}. This produces realistic non-IID
+partitions because some devices are almost exclusively benign or malicious
+(Figure~\ref{fig:client-skew}).
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\footnotesize]
+    \def\bar#1#2#3#4{
+      \fill[green!50!black] (#1,0) rectangle (#1+0.45, #2);
+      \fill[red!70!black]   (#1,#2) rectangle (#1+0.45, #2+#3);
+      \node[below] at (#1+0.225,0) {\scriptsize #4};
+    }
+    \begin{scope}
+      \draw[->] (0,0) -- (8.2,0) node[right]{client};
+      \draw[->] (0,0) -- (0,3.2) node[above]{flows};
+      \bar{0.4}{2.4}{0.1}{$c_1$}
+      \bar{1.2}{1.8}{0.8}{$c_2$}
+      \bar{2.0}{0.2}{2.4}{$c_3$}
+      \bar{2.8}{2.6}{0.05}{$c_4$}
+      \bar{3.6}{0.6}{1.6}{$c_5$}
+      \bar{4.4}{2.5}{0.15}{$c_6$}
+      \bar{5.2}{0.1}{2.2}{$c_7$}
+      \bar{6.0}{1.4}{1.1}{$c_8$}
+      \node[right, fill=green!50!black, text=white, inner sep=2pt] at (7.2,2.5) {benign};
+      \node[right, fill=red!70!black,  text=white, inner sep=2pt] at (7.2,2.0) {malicious};
+    \end{scope}
+  \end{tikzpicture}
+  \caption{Schematic of class skew per client in the realistic cohort. Some
+  clients are dominated by one class; this is the source of the client-macro
+  F1 gap observed in the next chapter.}
+  \label{fig:client-skew}
+\end{figure}
+
+\subsection{Per-device temporal split}
+
+Within each client we keep the natural \textbf{row order} (no intra-device
+shuffling) and cut three consecutive blocks: 70\% for training, 15\% for
+validation, and 15\% for test (Figure~\ref{fig:temporal-split}). This protects
+against obvious order leakage while keeping enough flows per client for local
+optimization. Because the cut is per client, evaluation is always performed
+on data the local model never saw, even when a single client dominates a
+class.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\footnotesize]
+    \fill[green!30] (0,0)   rectangle (7,0.7);
+    \fill[orange!30](7,0)   rectangle (8.5,0.7);
+    \fill[red!25]   (8.5,0) rectangle (10,0.7);
+    \draw (0,0) rectangle (10,0.7);
+    \node at (3.5,0.35) {Training (70\%)};
+    \node at (7.75,0.35) {Val (15\%)};
+    \node at (9.25,0.35) {Test (15\%)};
+    \draw[->] (0,-0.1) -- (10,-0.1) node[right]{row order};
+  \end{tikzpicture}
+  \caption{Temporal-style split applied independently to each client's flows
+  (ordered rows, no shuffle).}
+  \label{fig:temporal-split}
+\end{figure}
+
+\subsection{Three cohort regimes}
+
+The orchestrator selects clients according to one of three regimes, going from
+sanity-check to deployment-like difficulty:
+\begin{description}
+  \item[\textbf{Controlled}] one client with a comfortable balance of positives
+  and negatives (pipeline test);
+  \item[\textbf{Semi-controlled}] a small, still-balanced cohort
+  (sanity check at small scale);
+  \item[\textbf{Realistic}] eight clients mixing balanced, malicious-only, and
+  benign-only profiles. This is the regime used for the main thesis numbers.
+\end{description}
+
+For the federated tables, \emph{macro} means the unweighted average over
+client-level test metrics, while \emph{weighted} means the same client metrics
+weighted by the number of held-out samples on each client. This distinction is
+important: the gap between macro and weighted F1 is a device-heterogeneity
+signal, not merely a class-averaging convention.
+
+%======================================================================
+\section{Track~1 -- Centralized supervised baselines}
+\label{sec:impl-baselines}
+
+The centralized baselines fix a performance ceiling on the same data. They
+\emph{do not} participate in the federated experiments: Random Forest has no
+neural state to average, and the LSTM here is kept centralized so that
+comparisons isolate the cost of federation in Track~3.
+
+\paragraph{Random Forest.}
+A global stratified split, model selection on validation F1, and a single
+held-out test evaluation are used. The model reaches
+F1~$\approx 0.996$ with FPR~$\approx 0.009$ on the binary task. A per-attack
+breakdown shows that recall stays excellent on high-volume families and drops
+measurably on rare ones (\emph{mitm}, \emph{ransomware}, \emph{backdoor}).
+
+\paragraph{Centralized LSTM.}
+The centralized LSTM uses sliding windows per device and early stopping on
+validation F1. Test F1 is $\approx 0.936$. This baseline captures temporal
+structure but uses neither an \emph{Observe} action nor an asymmetric reward,
+which motivates Track~2.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Centralized baselines on TON-IoT.}
+  \label{tab:baselines-central}
+  \begin{tabular}{lrrrr}
+    \toprule
+    Model & Accuracy & Precision & Recall & F1 \\
+    \midrule
+    Random Forest & 0.995 & 0.997 & 0.996 & 0.996 \\
+    LSTM          & 0.976 & 0.991 & 0.887 & 0.936 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+%======================================================================
+\section{Track~2 -- Centralized sequential DRL}
+\label{sec:impl-drl-central}
+
+\subsection{Gateway MDP}
+
+We model the gateway as a sequential decision process over a sliding window of
+$W=10$ flows. Figure~\ref{fig:mdp} shows the state--action structure. The
+observation packs the window's feature vectors, a one-hot of the current
+device, and the window fill rate. The action space is \textbf{ternary}:
+\emph{Benign}, \emph{Malicious}, or \emph{Observe}. \emph{Observe} keeps the
+window open and consumes one more flow; the other two actions are terminal and
+emit the window's label as ground truth.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small, node distance=1.5cm,
+    state/.style={circle, draw, minimum size=1.4cm, fill=blue!10},
+    terminal/.style={rectangle, rounded corners, draw, minimum width=1.7cm,
+                     minimum height=0.8cm, fill=green!10},
+    bad/.style={rectangle, rounded corners, draw, minimum width=1.7cm,
+                minimum height=0.8cm, fill=red!20},
+    arrow/.style={-Latex, thick}]
+    \node[state] (s) {window\\ $W{=}10$};
+    \node[terminal, above right=0.4cm and 2cm of s] (b) {Benign\\ terminal};
+    \node[bad, right=2cm of s] (m) {Malicious\\ terminal};
+    \node[state, below right=0.4cm and 2cm of s, fill=yellow!20] (o) {Observe\\ $r=-c_o$};
+
+    \draw[arrow] (s) -- node[above]{\scriptsize action 0} (b);
+    \draw[arrow] (s) -- node[above]{\scriptsize action 1} (m);
+    \draw[arrow] (s) -- node[below]{\scriptsize action 2} (o);
+    \draw[arrow] (o) to[bend right=35] node[below]{\scriptsize next flow} (s);
+
+    \node[align=left, font=\scriptsize, right=0.3cm of m, text width=4cm]
+      {Errors can be symmetric or recall-oriented; in the federated DRL
+       default, FN is penalized more than FP.};
+  \end{tikzpicture}
+  \caption{Gateway MDP. Two terminal actions classify the current window;
+  \emph{Observe} loops back to gather more evidence at a small per-step cost.}
+  \label{fig:mdp}
+\end{figure}
+
+A safety guard requires at least three \emph{Observe} steps before any terminal
+decision, to prevent classification on an essentially empty window.
+
+\subsection{Reward shaping}
+
+The reward function makes the security/operations trade-off explicit:
+\begin{itemize}
+  \item correct decisions earn $+1$;
+  \item false positives and false negatives are penalized, with the
+        recall-oriented profile making FN strictly costlier than FP;
+  \item each \emph{Observe} step incurs a small cost $c_o$ so the agent does
+        not stall.
+\end{itemize}
+The centralized DRL baseline uses the legacy symmetric profile
+($\mathrm{FP}{=}\mathrm{FN}{=}2$, $c_o=0.1$). Federated DRL uses a
+recall-oriented default ($\mathrm{FP}{=}2$, $\mathrm{FN}{=}4$, $c_o=0.08$),
+with CLI flags available for reward sweeps.
+
+\subsection{Evaluation protocol}
+
+For each algorithm (DQN, A2C, PPO), we train an SB3 agent with a fixed seed and
+evaluate via a deterministic 10\,000-step rollout on the held-out test stream,
+aggregating TP/TN/FP/FN counts before computing precision, recall, F1, and
+FPR.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Centralized DRL -- 10\,000-step test rollout (seed 42).}
+  \label{tab:drl-central}
+  \begin{tabular}{lrrrrrr}
+    \toprule
+    Algo & Train steps & Acc & Prec & Rec & F1 & FPR \\
+    \midrule
+    DQN & 1\,000\,000 & 0.906 & 0.865 & 0.936 & 0.899 & 0.118 \\
+    A2C &   750\,000 & 0.887 & 0.858 & 0.912 & 0.884 & 0.135 \\
+    PPO &   750\,000 & 0.700 & 0.910 & 0.568 & 0.699 & 0.089 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+DQN achieves the best F1 trade-off; PPO remains under-trained at the
+750\,k-step budget. Both observations are kept honestly and interpreted in the
+next chapter.
+
+%======================================================================
+\section{Track~3 -- Hierarchical federated learning}
+\label{sec:impl-hfl}
+
+\subsection{Local models and aggregation}
+
+The orchestrator's local trainer is selectable, which lets us reuse the same
+federated loop across different model families:
+\begin{description}
+  \item[\textbf{MLP}] a small tabular network (64-32-1, dropout 0.2);
+  \item[\textbf{LSTM/GRU}] recurrent sequence trainers over per-device sliding
+  windows;
+  \item[\textbf{DRL agents}] DQN, PPO, or A2C operating on the same MDP as
+  Track~2, with the federated step averaging the \emph{policy weights}.
+\end{description}
+
+At both fog and cloud, aggregation is FedAvg over each model's parameter
+dictionary. To reduce domination by very large clients in the realistic
+per-IP split, the implementation weights supervised client updates by
+$\sqrt{n_k}$ rather than by raw $n_k$, where $n_k$ is the number of local
+training samples contributed by client $k$ in that round. Under profile
+clustering, separate profile-level global states are maintained and a global
+state is also materialized from the available clusters for reporting.
+
+A FedProx ablation is available for the supervised local trainers. It adds a
+proximal term to the local loss,
+\[
+  \mathcal{L}_{\mathrm{local}} \;=\; \mathcal{L}_{\mathrm{BCE}}(\mathbf{w})
+  + \frac{\mu}{2}\,\lVert \mathbf{w} - \mathbf{w}_{\mathrm{global}} \rVert_2^2,
+\]
+so clients stay close to the broadcast model during local epochs. Aggregation
+itself remains FedAvg.
+
+\subsection{Default hyperparameters}
+
+\begin{table}[htbp]
+  \centering
+  \caption{HFL configuration used for the main tables unless noted.}
+  \label{tab:hfl-hyperparams}
+  \begin{tabular}{ll}
+    \toprule
+    Parameter & Value \\
+    \midrule
+    Federated rounds (full participation) & 5 \\
+    Federated rounds (IoT availability default) & 20 \\
+    Local epochs & 2 \\
+    Learning rate & $10^{-4}$ \\
+    Batch size & 128 \\
+    Max clients (realistic) & 8 \\
+    Global seed & 42 unless stated otherwise \\
+    Sequence length (LSTM/GRU default) & 10 \\
+    DRL local timesteps (DQN headline) & 50\,000 / client / round \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Partition-mode results (FedAvg, MLP, seed 42)}
+
+\begin{table}[htbp]
+  \centering
+  \caption{HFL FedAvg -- three cohort regimes compared (MLP, seed 42).
+  Macro columns are client-macro averages; weighted columns are sample-weighted
+  averages over client test rows.}
+  \label{tab:hfl-modes}
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Mode & Clients & Macro Acc & \textbf{Macro F1} & Weighted Acc & Weighted F1 \\
+    \midrule
+    Controlled         & 1 & 0.966 & 0.949 & 0.966 & 0.949 \\
+    Semi-controlled    & 2 & 0.975 & 0.964 & 0.995 & 0.992 \\
+    \textbf{Realistic} & \textbf{8} & \textbf{0.787} & \textbf{0.809} & \textbf{0.932} & \textbf{0.940} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Weighted F1 stays high ($\approx 0.94$) in the realistic regime, but
+\textbf{client-macro F1} drops to $\approx 0.81$ because part of the cohort
+sees a single class. This is the central federated non-IID symptom on TON-IoT.
+
+\subsection{IoT availability and partial participation}
+\label{sec:impl-iot-availability}
+
+Beyond data heterogeneity, IoT clients are rarely all online at the same time.
+We add a \textbf{system-heterogeneity} layer on top of the realistic partition:
+each client is assigned a deterministic availability profile (always-on,
+battery-periodic, LPWAN sleep-cycled, mobile intermittent) and, every round,
+draws an independent Bernoulli with that profile's rate. Only active clients
+train; a configurable floor $K$ randomly tops up the active set if the draw is
+too sparse, modelling a minimal quorum. The default floor is $K=3$ for the
+IoT profile and can be lowered to $K=1$ for pure Bernoulli participation.
+
+Figure~\ref{fig:iot-availability-grid} sketches the resulting participation
+matrix over a short campaign: even when the average participation rate is
+around 50\%, individual rounds may see very few active clients, which is the
+source of high variance in the next chapter's results.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\scriptsize, x=0.55cm, y=0.45cm]
+    \foreach \r/\row in {0/{1,1,0,1,1,0,1,1,0,1},
+                         1/{1,1,0,0,1,0,1,1,0,1},
+                         2/{1,0,1,0,1,0,1,1,0,1},
+                         3/{1,1,0,1,0,1,0,1,0,1},
+                         4/{0,1,0,1,0,1,0,1,0,0},
+                         5/{0,1,0,0,1,0,0,0,0,0},
+                         6/{0,0,1,0,0,1,0,0,1,0},
+                         7/{0,0,1,0,0,1,0,0,1,0}} {
+      \foreach \v [count=\c] in \row {
+        \ifnum\v=1
+          \fill[green!60!black] (\c,-\r) rectangle ++(1,1);
+        \else
+          \fill[gray!25] (\c,-\r) rectangle ++(1,1);
+        \fi
+        \draw (\c,-\r) rectangle ++(1,1);
+      }
+    }
+    \foreach \r/\name in {0/always-on,1/always-on,2/battery,3/battery,
+                          4/LPWAN,5/LPWAN,6/mobile,7/mobile} {
+      \node[anchor=east] at (1,-\r+0.5) {client (\name)};
+    }
+    \foreach \c in {1,...,10} { \node[above] at (\c+0.5,1) {r\c}; }
+    \node[fill=green!60!black, text=white, inner sep=2pt] at (12,0)  {active};
+    \node[fill=gray!25, inner sep=2pt]                    at (12,-1) {idle};
+  \end{tikzpicture}
+  \caption{Illustrative participation matrix over ten rounds. Each row is one
+  client, each column is one federated round; green cells are rounds where the
+  client uploaded an update.}
+  \label{fig:iot-availability-grid}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\linewidth]{iot_availability_comparison}
+  \caption{Realistic FedAvg, full participation vs the IoT profile (mean
+  $\pm$~standard deviation over the reported seeds).}
+  \label{fig:iot-availability}
+\end{figure}
+
+\subsection{Federated sequence models}
+\label{sec:impl-sequence-models}
+
+The recurrent local trainers reuse the same per-client temporal split, but
+convert each client's rows into supervised sliding windows. The initial
+sequence baseline uses a standard LSTM/GRU classifier with
+\texttt{BCEWithLogitsLoss}. The positive-class weight is computed per client
+from the local training split, which makes one-class and highly skewed clients
+explicit in the optimization objective.
+
+Three implementation details were added after the first recurrent runs:
+\begin{itemize}
+  \item \textbf{Capped loss weighting}: the per-client \texttt{pos\_weight}
+        can be clamped, avoiding extreme local objectives on one-class clients.
+  \item \textbf{Personalized classifier heads}: sequence clients can keep their
+        final \texttt{fc.*} head private while sharing the recurrent encoder.
+  \item \textbf{Profile clustering}: clients can be grouped by observed
+        profile (mixed, malicious-only, benign-only), with separate aggregated
+        states per profile.
+\end{itemize}
+The strongest Phase~4 sequence configuration is the combination of GRU,
+sequence length 10, personalized head, \texttt{pos\_weight} cap
+$[0.25,4.0]$, and profile clustering. It reaches client-macro F1
+$\approx 0.869$ and sample-weighted F1 $\approx 0.965$ on the realistic
+partition.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Federated sequence-model improvement summary (realistic mode,
+  seed 42).}
+  \label{tab:sequence-improvements}
+  \begin{tabular}{lrr}
+    \toprule
+    Sequence model & Macro F1 & Weighted F1 \\
+    \midrule
+    Baseline LSTM, seq len 10 & 0.700 & 0.611 \\
+    Baseline GRU, seq len 10  & 0.605 & 0.475 \\
+    Improved GRU, seq len 10 & \textbf{0.869} & \textbf{0.965} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Federated DRL (policy-weight FedAvg)}
+
+To align with the thesis focus on distributed RL on IoT, we extend the HFL
+loop with reinforcement-learning local trainers. Each active client runs an SB3
+agent for a fixed number of environment steps, then uploads the
+\emph{policy weights} to the fog; FedAvg replaces the global policy at the
+start of the next round (Figure~\ref{fig:fed-drl}).
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small, node distance=0.5cm,
+    box/.style={rectangle, rounded corners, draw, minimum width=2.5cm,
+                minimum height=0.8cm},
+    agent/.style={box, fill=blue!10},
+    server/.style={box, fill=orange!15},
+    arrow/.style={-Latex, thick}]
+    \node[server] (g) {Global policy $\pi_t$};
+    \node[agent, below left=0.7cm and 1.5cm of g] (a1) {Client 1 SB3 agent\\ \scriptsize local env, $N$ steps};
+    \node[agent, below=0.7cm of g] (a2) {Client 2 SB3 agent};
+    \node[agent, below right=0.7cm and 1.5cm of g] (a3) {Client $K$ SB3 agent};
+    \node[server, above=0.7cm of g] (fed) {FedAvg on policy weights\\ \scriptsize (target net resynced for DQN)};
+
+    \draw[arrow] (g) -- (a1) node[midway, left] {\scriptsize broadcast};
+    \draw[arrow] (g) -- (a2);
+    \draw[arrow] (g) -- (a3);
+    \draw[arrow, dashed] (a1) to[bend left=15] (fed);
+    \draw[arrow, dashed] (a2) -- (fed);
+    \draw[arrow, dashed] (a3) to[bend right=15] (fed);
+    \draw[arrow] (fed) -- (g) node[midway, right]{\scriptsize $\pi_{t+1}$};
+  \end{tikzpicture}
+  \caption{Federated DRL round: clients run independent SB3 rollouts on their
+  local gateway environment, then the policy weights are averaged. For DQN,
+  the target network is resynchronised after every broadcast.}
+  \label{fig:fed-drl}
+\end{figure}
+
+End-of-run metrics in this track refer to the \textbf{global policy after
+aggregation}, evaluated via deterministic validation rollouts per client, not
+to the average of final local-agent metrics.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Federated DRL headline run (FedAvg on DQN policy weights,
+  realistic mode, seed 42).}
+  \label{tab:fed-drl}
+  \begin{tabular}{lrrrr}
+    \toprule
+    Local algo & Rounds & Local steps / round & Macro F1 & Weighted F1 \\
+    \midrule
+    DQN & 3 & 50\,000 & 0.750 & 0.828 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The code path also supports PPO and A2C, but the defended federated DRL number
+is the DQN run in Table~\ref{tab:fed-drl}. Additional small-budget DQN sweeps
+showed that symmetric and FN-heavy rewards stayed close to
+$0.75$ client-macro F1 under the tested budget; improving policy averaging is
+therefore treated as future work rather than hidden behind a single lucky run.
+
+\paragraph{Scientific scope.}
+This is a \textbf{FedAvg-on-policy-weights baseline}, not full federated RL:
+there are no federated policy gradients, no federated critic, and no
+cross-client replay sharing. It is sufficient to align the implementation with
+the thesis axis of DRL on a distributed IoT cohort and to make the next
+chapter's comparison fair.
+
+\subsection{FedProx ablation}
+
+A multi-seed sweep ($\mu \in \{10^{-3},10^{-2},10^{-1},1\}$, three seeds)
+shows that FedProx \textbf{does not improve} FedAvg on the realistic MLP
+partition: the mean client-macro F1 falls from $0.756 \pm 0.076$ (FedAvg) to
+$0.586 \pm 0.314$ (FedProx at $\mu = 0.01$). The interpretation, developed in
+the next chapter, is that the bottleneck is the per-device partition itself,
+not client drift that a proximal term could correct.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\linewidth]{fedprox_mu_sweep}
+  \caption{FedProx $\mu$ sweep vs FedAvg (realistic mode, client-macro F1,
+  three seeds).}
+  \label{fig:fedprox-sweep}
+\end{figure}
+
+%======================================================================
+\section{Reproducibility and validation}
+\label{sec:impl-repro}
+
+Every training run fixes Python, NumPy, PyTorch, and CUDA random states where
+the corresponding library is used, and writes a structured JSON report with
+hyperparameters, per-round logs, global test metrics, the IoT profile (if
+any), and a communication-cost block. Report filenames encode seed, round
+count, local-model family, availability floor, and improvement options where
+relevant, so multi-seed campaigns do not silently overwrite each other.
+
+The repository ships unit tests that cover (i)~the IoT profile assignment and
+Bernoulli sampling, (ii)~report-naming rules, (iii)~sequence-window
+construction for the LSTM/GRU trainers, and (iv)~helper logic for personalized
+sequence heads and profile-clustered reports. Short HFL integration tests are
+skipped when the cleaned CSV is not available, keeping the test suite usable
+on machines used only for figure rendering.
+
+Figures and the consolidated results dashboard regenerate from the JSON
+artifacts; the next chapter's numbers trace back to those files, which is what
+makes the comparison auditable rather than anecdotal.
+
+%======================================================================
+\section{Implementation challenges and fixes}
+\label{sec:impl-challenges}
+
+Table~\ref{tab:impl-challenges} summarises the substantive problems we ran
+into during local development and GPU notebook runs, together with the design
+fixes that were merged.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Implementation problems and adopted solutions.}
+  \label{tab:impl-challenges}
+  \small
+  \begin{tabular}{p{0.46\linewidth}p{0.46\linewidth}}
+    \toprule
+    \textbf{Problem} & \textbf{Solution} \\
+    \midrule
+    Multi-seed runs silently overwriting each other &
+    Reports key by seed, round count, local model, availability floor, and improvement tags. \\
+    HFL initially restricted to one tabular MLP &
+    Generalized local trainer to MLP, LSTM, GRU, and SB3 DRL agents under the same orchestration loop. \\
+    Raw sample weighting letting very large clients dominate updates &
+    Used $\sqrt{n_k}$ update weights in supervised aggregation to soften extreme client-size imbalance. \\
+    Sparse IoT participation with too few rounds collapsing F1 &
+    Default to 20 rounds under IoT availability; configurable minimum quorum $K$. \\
+    Variance across seeds hiding the real story &
+    Use mean $\pm$ standard deviation reporting over seeds for ablations. \\
+    One-class sequence clients causing unstable recurrent heads &
+    Added optional personalized classifier heads, profile-clustered aggregation, and capped \texttt{pos\_weight}. \\
+    Variable DRL observation size when the client pool changes &
+    Padded one-hot per client slot, so observation dimension is fixed across rounds. \\
+    DQN target network desynchronised after global aggregation &
+    Resync the target network from the freshly averaged Q-network after every broadcast. \\
+    Stale notebook branches running outdated CLI options &
+    Sanity-check the available flags before launching a long campaign. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+%======================================================================
+\section{Summary and link to the next chapter}
+\label{sec:impl-summary}
+
+We built a single experimental platform that compares, on the same TON-IoT
+data, three paradigms: centralized static classification, cost-aware
+sequential policies, and federated global models under privacy and availability
+constraints. The design choices documented above -- per-IP partitioning,
+per-client ordered splits, IoT availability, federated DRL on policy weights,
+sequence-model personalization, profile clustering, and multi-seed reporting
+-- were made for \textbf{auditable comparison} rather than for a single
+headline score.
+
+The next chapter interprets the tables above, contrasts the paradigms in
+Table~\ref{tab:headline-compare}, and states the limitations: centralized
+baselines and federated client-macro metrics are not identical metrics;
+FedProx did not solve the realistic per-IP split; federated DQN is a
+policy-weight baseline rather than full federated RL; and the best final
+sequence result depends on personalization and profile-aware aggregation.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Cross-paradigm reading guide (seed 42, indicative). HFL columns use
+  client-macro F1 with sample-weighted F1 shown separately when relevant.}
+  \label{tab:headline-compare}
+  \small
+  \begin{tabular}{p{0.28\linewidth}cccc}
+    \toprule
+    & Centralized RF & Centralized DRL (DQN) & HFL MLP & HFL improved GRU \\
+    \midrule
+    Main F1 / macro F1          & 0.996 & 0.899 & 0.809 & 0.869 \\
+    Weighted F1                 & --    & --    & 0.940 & 0.965 \\
+    Raw data leaves the device  & Yes   & Yes   & \textbf{No} & \textbf{No} \\
+    Sequential / Observe action & No    & Yes   & No & No \\
+    Reacts to system heterogeneity & No & No & Yes & Yes \\
+    \bottomrule
+  \end{tabular}
+\end{table}

@@ -1,0 +1,103 @@
+{
+  "model": "random_forest",
+  "model_path": "pfe-baseline-1-main\\model\\random_forest_final.joblib",
+  "split": {
+    "test_size": 0.2,
+    "random_state": 42,
+    "stratified_by": "label"
+  },
+  "overall": {
+    "n_test_samples": 19173,
+    "tp": 14239,
+    "fp": 42,
+    "fn": 46,
+    "tn": 4846,
+    "accuracy": 0.9954102122776821,
+    "precision": 0.9970590294797284,
+    "recall": 0.9967798389919496,
+    "f1": 0.9969194146887909,
+    "fpr": 0.008592471358428805
+  },
+  "per_class": {
+    "backdoor": {
+      "label_class": "attack",
+      "n_samples": 365,
+      "n_correct": 362,
+      "n_missed": 3,
+      "recall": 0.9917808219178083,
+      "miss_rate": 0.00821917808219178
+    },
+    "ddos": {
+      "label_class": "attack",
+      "n_samples": 2546,
+      "n_correct": 2541,
+      "n_missed": 5,
+      "recall": 0.9980361351139042,
+      "miss_rate": 0.0019638648860958365
+    },
+    "dos": {
+      "label_class": "attack",
+      "n_samples": 1326,
+      "n_correct": 1320,
+      "n_missed": 6,
+      "recall": 0.995475113122172,
+      "miss_rate": 0.004524886877828055
+    },
+    "injection": {
+      "label_class": "attack",
+      "n_samples": 3877,
+      "n_correct": 3870,
+      "n_missed": 7,
+      "recall": 0.9981944802682486,
+      "miss_rate": 0.0018055197317513542
+    },
+    "mitm": {
+      "label_class": "attack",
+      "n_samples": 223,
+      "n_correct": 212,
+      "n_missed": 11,
+      "recall": 0.9506726457399103,
+      "miss_rate": 0.04932735426008968
+    },
+    "normal": {
+      "label_class": "benign",
+      "n_samples": 4888,
+      "n_correct": 4846,
+      "n_misclassified_as_attack": 42,
+      "specificity": 0.9914075286415712,
+      "fpr": 0.008592471358428805
+    },
+    "password": {
+      "label_class": "attack",
+      "n_samples": 3157,
+      "n_correct": 3155,
+      "n_missed": 2,
+      "recall": 0.9993664871713652,
+      "miss_rate": 0.0006335128286347799
+    },
+    "ransomware": {
+      "label_class": "attack",
+      "n_samples": 85,
+      "n_correct": 79,
+      "n_missed": 6,
+      "recall": 0.9294117647058824,
+      "miss_rate": 0.07058823529411765
+    },
+    "scanning": {
+      "label_class": "attack",
+      "n_samples": 982,
+      "n_correct": 982,
+      "n_missed": 0,
+      "recall": 1.0,
+      "miss_rate": 0.0
+    },
+    "xss": {
+      "label_class": "attack",
+      "n_samples": 1724,
+      "n_correct": 1718,
+      "n_missed": 6,
+      "recall": 0.9965197215777262,
+      "miss_rate": 0.0034802784222737818
+    }
+  }
+}
